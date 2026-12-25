@@ -291,3 +291,12 @@ _Última actualización: 2026-08-13 — B.I.O.R. Cam v2.11.0_
   `_finish_recording` dejaba el MKV huérfano → contador `_finish_pending`
   incluido en `closeEvent`/`_wait_then_close`. CI run 51862788602 verde con
   libfreenect en x86_64 y aarch64.
+- **Fuga de mpv al cerrar (2026-12-25, detectada midiendo RAM):** el wrapper
+  flatpak/bwrap moría antes que su hijo `mpv-bin`, dejando un huérfano de
+  ~290 MB reteniendo `/dev/video*`. Fix: mpv se lanza con
+  `start_new_session=True`, helper `Panel._stop_mpv()` (IPC quit + espera +
+  `os.killpg` TERM/KILL del grupo) usado en cierre, cambio de cámara y
+  reinicios; verificado que tras `quit` no quedan procesos y el nodo V4L2
+  queda libre. Consumo medido en 1080p30 (laptop): panel Python ~180 MB RSS
+  + mpv ~290 MB RSS (decodificación software `--hwdec=no`); engine Rust
+  one-shot ~5 MB RSS y 5–80 ms (`validate` incluye ffprobe ~80 MB).

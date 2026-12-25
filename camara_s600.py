@@ -2307,13 +2307,7 @@ class Panel(QMainWindow):
         if dev_type == "kinect":
             self._flash("Cambiando a Kinect...")
             # Detener visor de EMEET (mpv)
-            if self.mpv_proc and self.mpv_proc.poll() is None:
-                mpv_ipc(["quit"])
-                try:
-                    self.mpv_proc.wait(timeout=1.5)
-                except Exception:
-                    self.mpv_proc.terminate()
-            self.mpv_proc = None
+            self._stop_mpv(wait=1.5)
 
             # Ocultar controles EMEET
             for w in self.emeet_widgets:
@@ -2348,13 +2342,7 @@ class Panel(QMainWindow):
             self.kinect_label.hide()
             self.kinect_panel.hide()
 
-            if self.mpv_proc and self.mpv_proc.poll() is None:
-                mpv_ipc(["quit"])
-                try:
-                    self.mpv_proc.wait(timeout=1.5)
-                except Exception:
-                    self.mpv_proc.terminate()
-            self.mpv_proc = None
+            self._stop_mpv(wait=1.5)
 
             # Mostrar controles EMEET
             for w in self.emeet_widgets:
@@ -3354,15 +3342,35 @@ class Panel(QMainWindow):
         self.dot.style().unpolish(self.dot); self.dot.style().polish(self.dot)
 
     # ----------------------------------------------------------------- acciones
-    def launch_mpv(self):
-        """Incrusta el visor mpv dentro del widget de vídeo (--wid)."""
-        if hasattr(self, "mpv_proc") and self.mpv_proc and self.mpv_proc.poll() is None:
+    def _stop_mpv(self, wait=1.5):
+        """Detiene el visor y TODO su grupo de procesos (wrapper flatpak/bwrap +
+        mpv-bin real). El wrapper podía morir antes que su hijo mpv, dejando un
+        huérfano de ~300 MB reteniendo /dev/video* (pantalla negra al reabrir)."""
+        proc = getattr(self, "mpv_proc", None)
+        if proc and proc.poll() is None:
             mpv_ipc(["quit"])
             try:
-                self.mpv_proc.wait(timeout=1.0)
+                proc.wait(timeout=wait)
             except Exception:
-                self.mpv_proc.terminate()
-            self.mpv_proc = None
+                try:
+                    proc.terminate()
+                    proc.wait(timeout=1.0)
+                except Exception:
+                    pass
+        pgid = getattr(self, "_mpv_pgid", None)
+        if pgid:
+            for sig in (signal.SIGTERM, signal.SIGKILL):
+                try:
+                    os.killpg(pgid, sig)
+                except (ProcessLookupError, PermissionError, OSError):
+                    break
+            self._mpv_pgid = None
+        self.mpv_proc = None
+
+    def launch_mpv(self):
+        """Incrusta el visor mpv dentro del widget de vídeo (--wid)."""
+        if hasattr(self, "mpv_proc") and self.mpv_proc:
+            self._stop_mpv(wait=1.0)
             # El wrapper (flatpak/bwrap) puede morir antes que mpv-bin; darle
             # tiempo al proceso real de soltar el nodo V4L2 antes de reabrirlo.
             time.sleep(0.4)
@@ -3395,7 +3403,9 @@ class Panel(QMainWindow):
         env = clean_env()
         env.pop("WAYLAND_DISPLAY", None)
         try:
-            self.mpv_proc = subprocess.Popen(args, env=env)
+            # Grupo/sesión propia para poder terminar wrapper + mpv-bin juntos.
+            self.mpv_proc = subprocess.Popen(args, env=env, start_new_session=True)
+            self._mpv_pgid = self.mpv_proc.pid
             self._camera_launch_id = getattr(self, "_camera_launch_id", 0) + 1
             launch_id = self._camera_launch_id
             self._begin_camera_warmup(launch_id)
@@ -3892,15 +3902,9 @@ class Panel(QMainWindow):
     def _restart_mpv_startup(self, attempt):
         """Reinicia mpv en el arranque y vuelve a verificar el vídeo."""
         try:
-            if self.mpv_proc and self.mpv_proc.poll() is None:
-                mpv_ipc(["quit"])
-                try:
-                    self.mpv_proc.wait(timeout=1.0)
-                except Exception:
-                    self.mpv_proc.terminate()
+            self._stop_mpv(wait=1.0)
         except Exception:
             pass
-        self.mpv_proc = None
         time.sleep(0.4)
         self.launch_mpv()
         QTimer.singleShot(4200,
@@ -3930,15 +3934,9 @@ class Panel(QMainWindow):
         """Recuperación final: reinicia el visor desde cero con la resolución
         pedida (equivale al arranque inicial, que sí carga)."""
         try:
-            if self.mpv_proc and self.mpv_proc.poll() is None:
-                mpv_ipc(["quit"])
-                try:
-                    self.mpv_proc.wait(timeout=1.5)
-                except Exception:
-                    self.mpv_proc.terminate()
+            self._stop_mpv(wait=1.5)
         except Exception:
             pass
-        self.mpv_proc = None
         self._res_change_busy = False
         if idx is not None:
             w, h, fps, _ = RESOLUTIONS[idx]
@@ -4598,12 +4596,7 @@ class Panel(QMainWindow):
             self._vu_proc.kill()
         if self._photo_timer and self._photo_timer.isActive():
             self._photo_timer.stop()
-        if self.mpv_proc and self.mpv_proc.poll() is None:
-            mpv_ipc(["quit"])
-            try:
-                self.mpv_proc.wait(timeout=2)
-            except Exception:
-                self.mpv_proc.terminate()
+        self._stop_mpv(wait=2)
         super().closeEvent(event)
 
     def _wait_then_close(self):
@@ -5279,12 +5272,7 @@ def main():
         except Exception:
             pass
         try:
-            if panel.mpv_proc and panel.mpv_proc.poll() is None:
-                mpv_ipc(["quit"])
-                try:
-                    panel.mpv_proc.wait(timeout=2)
-                except Exception:
-                    panel.mpv_proc.terminate()
+            panel._stop_mpv(wait=2)
         except Exception:
             pass
         try:
