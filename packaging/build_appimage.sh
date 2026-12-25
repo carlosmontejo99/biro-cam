@@ -101,6 +101,19 @@ cp "$PROJECT_DIR/assets/biro-cam-256.png" "$APPDIR/biro-cam.png"
 cp "$PROJECT_DIR/assets/icon.svg" "$APPDIR/biro-cam.svg" 2>/dev/null || true
 ln -sf biro-cam.png "$APPDIR/.DirIcon"
 
+echo ">> Bundleando bior-cam-engine (Rust) si está disponible…"
+ENGINE_BIN=""
+for c in "$REAL_HOME/.local/bin/bior-cam-engine" \
+         "$REAL_HOME/Proyectos/bior-cam-engine/target/release/bior-cam-engine"; do
+    if [ -x "$c" ]; then ENGINE_BIN="$c"; break; fi
+done
+if [ -n "$ENGINE_BIN" ]; then
+    install -Dm755 "$ENGINE_BIN" "$APPDIR/usr/bin/bior-cam-engine"
+    echo "   + $ENGINE_BIN"
+else
+    echo "   ! sin bior-cam-engine: el panel usará las rutas Python (fallback)"
+fi
+
 echo ">> Podando Qt (la app solo usa Core/Gui/Widgets)…"
 SP="$APPDIR/usr/lib/python3.12/site-packages/PySide6"
 # Módulos Qt no usados: bindings (PySide6/QtX.*) y libs (Qt/lib/libQt6X.*)

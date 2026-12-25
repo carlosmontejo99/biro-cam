@@ -14,5 +14,7 @@ if [ -d "$QTDIR" ]; then
 fi
 
 export QT_QPA_PLATFORM=xcb
+# bior-cam-engine (Rust) vive en usr/bin; el panel lo localiza en PATH o relativo.
+export PATH="$PREFIX/bin:$PATH"
 
 exec "$PREFIX/bin/python3" "$PREFIX/share/biro-cam/camara_s600.py" "$@"

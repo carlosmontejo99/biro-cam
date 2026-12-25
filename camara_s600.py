@@ -338,8 +338,71 @@ def _v4l2_output(device, *args):
         return ""
 
 
+# ------------------------------------------------------------------ engine Rust
+def _engine_path():
+    """Localiza bior-cam-engine: $BIOR_CAM_ENGINE, PATH o junto al binario
+    empaquetado (usr/bin relativo a usr/share/biro-cam/). None si no está;
+    cada uso cae entonces a la implementación Python equivalente."""
+    cand = os.environ.get("BIOR_CAM_ENGINE")
+    if cand and os.path.isfile(cand):
+        return cand
+    found = shutil.which("bior-cam-engine")
+    if found:
+        return found
+    here = os.path.dirname(os.path.abspath(__file__))
+    for rel in (os.path.join(here, "bior-cam-engine"),
+                os.path.normpath(os.path.join(here, "..", "..", "bin", "bior-cam-engine"))):
+        if os.path.isfile(rel):
+            return rel
+    return None
+
+
+ENGINE = _engine_path()
+
+
+def _engine_json(args, timeout=5):
+    """Corre el engine y devuelve su salida JSON parseada, o None si no está/falla."""
+    if not ENGINE:
+        return None
+    try:
+        out = subprocess.run([ENGINE] + list(args), capture_output=True, text=True,
+                             timeout=timeout, env=clean_env())
+        if out.returncode != 0:
+            LOG.debug("engine %s rc=%s: %s", args, out.returncode, out.stderr.strip()[:200])
+            return None
+        return json.loads(out.stdout)
+    except Exception as exc:
+        LOG.debug("engine %s falló: %s", args, exc)
+        return None
+
+
+def _finish_camera_list(cameras):
+    cameras.sort(key=lambda item: (
+        0 if "emeet" in item[1].lower() else 1,
+        1 if "[ir" in item[1].lower() or "infrared" in item[1].lower() or "infrarrojo" in item[1].lower() else 0,
+        item[1].lower(), item[2]))
+    return cameras
+
+
 def list_camera_devices():
     """Devuelve solo nodos capaces de capturar imagen, con una ruta estable."""
+    engine_devices = _engine_json(["devices", "--json"], timeout=10)
+    if engine_devices:
+        cameras = []
+        for dev in engine_devices:
+            if not dev.get("capture"):
+                continue
+            index = dev.get("index")
+            label = dev.get("name") or f"Cámara {index + 1 if isinstance(index, int) else '?'}"
+            if re.search(r"infrared|\bIR\b|: USB2\.0 I$", label, re.IGNORECASE) and "[IR]" not in label:
+                label += " [IR / Infrarrojo]"
+            cameras.append((dev.get("stable_path") or dev.get("path"), label, dev.get("path")))
+        if cameras:
+            return _finish_camera_list(cameras)
+    return _finish_camera_list(_list_camera_devices_python())
+
+
+def _list_camera_devices_python():
     stable_paths = {}
     for directory in ("/dev/v4l/by-id", "/dev/v4l/by-path"):
         try:
@@ -373,10 +436,6 @@ def list_camera_devices():
         path = stable_paths.get(real, real)
         cameras.append((path, label, real))
 
-    cameras.sort(key=lambda item: (
-        0 if "emeet" in item[1].lower() else 1,
-        1 if "[ir" in item[1].lower() or "infrared" in item[1].lower() or "infrarrojo" in item[1].lower() else 0,
-        item[1].lower(), item[2]))
     return cameras
 
 
@@ -391,6 +450,11 @@ DEFAULT_RESOLUTIONS = [
 
 def camera_modes(device):
     """Detecta el mejor formato y las resoluciones reales de una cámara V4L2."""
+    engine_modes = _engine_json(["modes", device, "--json"]) if device else None
+    if engine_modes and engine_modes.get("modes"):
+        modes = [(int(m["width"]), int(m["height"]), int(m["fps"]), m["label"])
+                 for m in engine_modes["modes"]]
+        return modes, engine_modes.get("input_format") or "mjpeg"
     output = _v4l2_output(device, "--list-formats-ext")
     formats = {}
     current = None
@@ -534,6 +598,15 @@ def v4l2_set(ctrl: str, value) -> None:
     """Ajusta un control de la cámara de forma síncrona para liberar el nodo v4l2."""
     if not DEV:
         return
+    if ENGINE:
+        try:
+            rc = subprocess.run(
+                [ENGINE, "set", DEV, f"{ctrl}={value}"],
+                capture_output=True, timeout=1.5, env=clean_env()).returncode
+            if rc == 0:
+                return
+        except Exception:
+            pass
     try:
         subprocess.run(
             ["v4l2-ctl", "-d", DEV, "-c", f"{ctrl}={value}"],
@@ -548,6 +621,15 @@ def v4l2_set_batch(controls: dict) -> None:
     if not DEV or not controls:
         return
     ctrl_str = ",".join(f"{k}={v}" for k, v in controls.items())
+    if ENGINE:
+        try:
+            rc = subprocess.run(
+                [ENGINE, "set", DEV, ctrl_str],
+                capture_output=True, timeout=1.5, env=clean_env()).returncode
+            if rc == 0:
+                return
+        except Exception:
+            pass
     try:
         subprocess.run(
             ["v4l2-ctl", "-d", DEV, "-c", ctrl_str],
@@ -559,6 +641,15 @@ def v4l2_set_batch(controls: dict) -> None:
 
 def v4l2_get(ctrl: str):
     """Lee el valor actual de un control; None si falla."""
+    if ENGINE:
+        try:
+            out = subprocess.run([ENGINE, "get", DEV, ctrl],
+                                 capture_output=True, text=True, timeout=2,
+                                 env=clean_env())
+            if out.returncode == 0:
+                return int(out.stdout.strip())
+        except Exception:
+            pass
     try:
         out = subprocess.run(
             ["v4l2-ctl", "-d", DEV, "-C", ctrl],
@@ -572,6 +663,9 @@ def v4l2_get(ctrl: str):
 
 def v4l2_control_details(device=None):
     """Obtiene rango, valor y predeterminado de los controles de una cámara."""
+    engine_controls = _engine_json(["controls", device or DEV, "--json"]) if (device or DEV) else None
+    if engine_controls:
+        return {name: tuple(vals) for name, vals in engine_controls.items()}
     details = {}
     output = _v4l2_output(device or DEV, "--list-ctrls")
     pattern = re.compile(
@@ -589,6 +683,9 @@ def v4l2_control_details(device=None):
 def list_mics():
     """Lista las fuentes de entrada (micrófonos) reales del sistema (sin monitores).
     Devuelve [(source_name, etiqueta_amigable)]."""
+    engine_mics = _engine_json(["mics", "--json"])
+    if engine_mics:
+        return [(m["name"], m["label"]) for m in engine_mics]
     mics = []
     try:
         out = subprocess.run(["pactl", "list", "short", "sources"],
@@ -2966,6 +3063,15 @@ class Panel(QMainWindow):
     @staticmethod
     def _media_is_valid(path, require_audio=False):
         """Valida contenedor y streams; el tamaño por sí solo no basta."""
+        if ENGINE:
+            try:
+                vargs = [ENGINE, "validate", path] + (["--require-audio"] if require_audio else [])
+                out = subprocess.run(vargs, capture_output=True, text=True,
+                                     timeout=15, env=clean_env())
+                data = json.loads(out.stdout)
+                return bool(data.get("ok")), data.get("detail", "")
+            except Exception as exc:
+                LOG.debug("_media_is_valid vía engine falló (%s); fallback ffprobe", exc)
         try:
             probe = subprocess.run([
                 "/usr/bin/ffprobe", "-v", "error", "-show_entries",
@@ -2988,6 +3094,15 @@ class Panel(QMainWindow):
 
     @staticmethod
     def _media_duration(path):
+        if ENGINE:
+            try:
+                out = subprocess.run([ENGINE, "probe", path, "--json"],
+                                     capture_output=True, text=True, timeout=15,
+                                     env=clean_env())
+                if out.returncode == 0:
+                    return float(json.loads(out.stdout).get("duration") or 0)
+            except Exception:
+                pass
         try:
             probe = subprocess.run([
                 "/usr/bin/ffprobe", "-v", "error", "-show_entries",
@@ -3464,23 +3579,32 @@ class Panel(QMainWindow):
                 _, _, fps, _ = RESOLUTIONS[self.res_combo.currentIndex()]
             except Exception:
                 fps = 30
-        cmd = ["/usr/bin/ffmpeg", "-y", "-i", mkv]
         has_audio = bool(wav and os.path.exists(wav) and os.path.getsize(wav) > 4096)
-        if has_audio:
-            offset = max(0.0, float(getattr(self, "_audio_offset", 0.0)))
-            cmd += ["-itsoffset", f"{offset:.3f}", "-i", wav]
-        cmd += ["-map", "0:v:0"]
-        if has_audio:
-            cmd += ["-map", "1:a:0"]
-        cmd += ["-c:v", codec, "-b:v", f"{br}M", "-r", str(fps), "-pix_fmt", "yuv420p"]
-        if codec.startswith("hevc"):
-            cmd += ["-tag:v", "hvc1"]
+        if ENGINE:
+            cmd = [ENGINE, "convert", "--in", mkv, "--out", temp_mp4,
+                   "--encoder", codec, "--bitrate", str(br), "--fps", str(fps)]
+            if has_audio:
+                offset = max(0.0, float(getattr(self, "_audio_offset", 0.0)))
+                cmd += ["--audio", wav, "--audio-offset", f"{offset:.3f}"]
+            if filters:
+                cmd += ["--vf", ",".join(filters)]
         else:
-            cmd += ["-tag:v", "avc1"]
-        if filters:
-            cmd += ["-vf", ",".join(filters)]
-        cmd += (["-c:a", "aac", "-b:a", "160k", "-shortest"] if has_audio else ["-an"])
-        cmd += ["-movflags", "+faststart", temp_mp4]
+            cmd = ["/usr/bin/ffmpeg", "-y", "-i", mkv]
+            if has_audio:
+                offset = max(0.0, float(getattr(self, "_audio_offset", 0.0)))
+                cmd += ["-itsoffset", f"{offset:.3f}", "-i", wav]
+            cmd += ["-map", "0:v:0"]
+            if has_audio:
+                cmd += ["-map", "1:a:0"]
+            cmd += ["-c:v", codec, "-b:v", f"{br}M", "-r", str(fps), "-pix_fmt", "yuv420p"]
+            if codec.startswith("hevc"):
+                cmd += ["-tag:v", "hvc1"]
+            else:
+                cmd += ["-tag:v", "avc1"]
+            if filters:
+                cmd += ["-vf", ",".join(filters)]
+            cmd += (["-c:a", "aac", "-b:a", "160k", "-shortest"] if has_audio else ["-an"])
+            cmd += ["-movflags", "+faststart", temp_mp4]
         log_path = f"/tmp/biro-cam-ffmpeg-{time.time_ns()}.log"
         try:
             with open(log_path, "wb") as log:
@@ -3508,11 +3632,16 @@ class Panel(QMainWindow):
             QTimer.singleShot(500, lambda: self._poll_conversion(pid))
             return
         if rc != 0 and not job.get("retried_software", False):
-            fallback_cmd = [
-                "/usr/bin/ffmpeg", "-y", "-i", job["mkv"],
-                "-c:v", "libx264", "-preset", "veryfast", "-tag:v", "avc1",
-                "-movflags", "+faststart", job["temp_mp4"]
-            ]
+            if ENGINE:
+                fallback_cmd = [ENGINE, "convert", "--in", job["mkv"],
+                                "--out", job["temp_mp4"], "--encoder", "libx264",
+                                "--preset", "veryfast"]
+            else:
+                fallback_cmd = [
+                    "/usr/bin/ffmpeg", "-y", "-i", job["mkv"],
+                    "-c:v", "libx264", "-preset", "veryfast", "-tag:v", "avc1",
+                    "-movflags", "+faststart", job["temp_mp4"]
+                ]
             if os.path.exists(job["temp_mp4"]):
                 os.unlink(job["temp_mp4"])
             try:
