@@ -245,8 +245,10 @@ _Última actualización: 2026-08-13 — B.I.O.R. Cam v2.11.0_
   grabaciones; sin engine, cae a la implementación Python anterior
   (equivalencia verificada función a función el 2026-12-25).
 - **Empaquetado:** `AppRun` añade `usr/bin` al PATH y `build_appimage.sh`
-  bundlea el binario si existe en `~/.local/bin` o `~/Proyectos/.../target`;
-  en CI (sin binario) el panel sigue solo-Python.
+  bundlea el binario si existe en `~/.local/bin` o `~/Proyectos/.../target`
+  (si no, fallback Python). El CI del panel compila el engine desde el repo
+  `bior-cam-engine` en cada arquitectura y lo bundlea (verificado el
+  2026-12-25 en las AppImages x86_64 y aarch64 de CI).
 - **Pendiente:** grabar con el engine desde el panel si se quiere (hoy el
   panel graba vía mpv y convierte con el engine); decisión sobre mediapipe
   dentro del bundle (~200 MB). Build ARM64 del engine: resuelto vía CI del
