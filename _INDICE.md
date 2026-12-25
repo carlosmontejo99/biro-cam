@@ -212,3 +212,22 @@ _Última actualización: 2026-08-13 — B.I.O.R. Cam v2.11.0_
   como último recurso reinicia mpv por completo (equivale al arranque, que sí
   carga). Se muestra un aviso «Cambiando resolución…» durante el proceso.
   Verificado en aarch64 con el ciclo 720p→4K→1080p→4K.
+
+## Rescate Fase 0 · 2026-12-25 (maha-g16, x86_64)
+
+- **Síntoma:** desde el menú GNOME la app no abría. Causa raíz: el `.desktop`
+  apuntaba a `dist/Biro-Cam-x86_64.AppImage` y `dist/` no existía en la copia
+  canónica; además `python3 camara_s600.py` falla en Bazzite (sin PySide6/cv2).
+- **Arreglos:** lanzador `~/.local/bin/biro-cam` (AppImage si existe; si no,
+  fuente con env `biro-cam-build-x86`) + `.desktop` reapuntado y validado;
+  logging rotativo a `~/.local/share/bior-cam/bior-cam.log` con excepthook
+  (los `except: pass` ya no dejan la app fallando en silencio) y esperas al
+  cerrar los procesos ffmpeg de audio/medidor VU.
+- **Duplicado en cuarentena:** la copia de `Apps_y_Software/CAMARA_EMEET_S600`
+  (idéntica pre-arreglo) se renombró a `CAMARA_EMEET_S600-DUPLICADA-respaldo-20261225`.
+  Borrarla definitivamente solo tras confirmar en Orange Pi que no diverge allí.
+- **Syncthing:** `build/` y `dist/` de este proyecto excluidos en `.stignore`
+  del vault (~1.5 GB de AppDir no deben ir a la tablet/Orange Pi).
+- **Pendiente (Fase 1, decisión de Carlos):** extraer a Rust solo el núcleo de
+  procesos (enumeración V4L2 por identidad + grabación atómica + supervisión);
+  la GUI PySide6/mpv se queda en Python (política `RUST-MIGRACION-BIO.md`).

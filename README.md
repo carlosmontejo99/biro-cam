@@ -105,7 +105,9 @@ graph TD
   ```
 - **Entorno de Desarrollo Python:**
   ```bash
-  python3 camara_s600.py
+  biro-cam            # lanzador local (~/.local/bin/biro-cam): AppImage si existe; si no, fuente + env conda
+  # equivalente manual (NO usar el python3 del sistema: en Bazzite no tiene PySide6/cv2):
+  ~/miniforge3/envs/biro-cam-build-x86/bin/python camara_s600.py
   ```
 
 ---

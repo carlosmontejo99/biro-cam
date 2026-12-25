@@ -15,6 +15,7 @@ Requisitos del sistema: mpv, v4l2-ctl (v4l-utils), PySide6.
 
 import array
 import json
+import logging
 import math
 import os
 import platform
@@ -69,6 +70,36 @@ def check_kinect_connected():
 # ----------------------------------------------------------------------------- Config
 APP_DIR   = os.path.dirname(os.path.abspath(__file__))
 VERSION   = "v2.12.1"
+LOG = logging.getLogger("bior-cam")
+
+
+def _setup_logging():
+    """Log rotativo a <XDG_DATA_HOME>/bior-cam/bior-cam.log (+stderr) y
+    excepthook global. Antes los fallos se tragaban con except: pass y la
+    app 'empezaba a fallar' sin dejar rastro."""
+    try:
+        from logging.handlers import RotatingFileHandler
+        log_dir = os.path.join(
+            os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"),
+            "bior-cam")
+        os.makedirs(log_dir, exist_ok=True)
+        handler = RotatingFileHandler(os.path.join(log_dir, "bior-cam.log"),
+                                      maxBytes=1_000_000, backupCount=3,
+                                      encoding="utf-8")
+        handler.setFormatter(logging.Formatter(
+            "%(asctime)s %(levelname)s %(name)s: %(message)s"))
+        root = logging.getLogger()
+        root.setLevel(logging.INFO)
+        root.addHandler(handler)
+        root.addHandler(logging.StreamHandler())
+    except Exception:
+        pass
+
+    def _hook(exc_type, exc, tb):
+        LOG.error("Excepción no capturada", exc_info=(exc_type, exc, tb))
+        sys.__excepthook__(exc_type, exc, tb)
+
+    sys.excepthook = _hook
 
 
 def clean_env(env=None):
@@ -593,8 +624,9 @@ def mpv_ipc(command: list) -> None:
         except Exception:
             pass
         s.close()
-    except (FileNotFoundError, ConnectionRefusedError, OSError):
-        pass  # mpv aún no arranca o ya cerró; se ignora
+    except (FileNotFoundError, ConnectionRefusedError, OSError) as exc:
+        # mpv aún no arranca o ya cerró; se ignora pero queda en el log (debug).
+        LOG.debug("mpv_ipc %s sin destino: %s", command, exc)
 
 
 def mpv_ipc_result(command: list, timeout=3.0):
@@ -626,6 +658,7 @@ def mpv_ipc_result(command: list, timeout=3.0):
                         pass
             return {"error": "timeout"}
     except Exception as exc:
+        LOG.warning("mpv_ipc_result %s falló: %s", command, exc)
         return {"error": str(exc)}
 
 
@@ -4480,6 +4513,8 @@ def ensure_single_instance():
 
 
 def main():
+    _setup_logging()
+    LOG.info("B.I.O.R. Cam %s arrancando", VERSION)
     _lock = ensure_single_instance()
     # Si una sesión anterior murió sin cerrar mpv (crash/Ctrl+C), el nodo V4L2
     # sigue ocupado por un huérfano y la cámara sale en negro. Limpiar primero.
@@ -4504,11 +4539,22 @@ def main():
         try:
             if getattr(panel, "_vu_proc", None):
                 panel._vu_proc.kill()
+                try:
+                    panel._vu_proc.wait(timeout=1)
+                except Exception:
+                    pass
         except Exception:
             pass
         try:
             if getattr(panel, "_audio_proc", None) and panel._audio_proc.poll() is None:
                 panel._audio_proc.terminate()
+                try:
+                    panel._audio_proc.wait(timeout=2)
+                except Exception:
+                    try:
+                        panel._audio_proc.kill()
+                    except Exception:
+                        pass
         except Exception:
             pass
         try:
