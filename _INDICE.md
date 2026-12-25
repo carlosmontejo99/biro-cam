@@ -255,3 +255,10 @@ _Última actualización: 2026-08-13 — B.I.O.R. Cam v2.11.0_
   repo `carlosmontejo99/bior-cam-engine` (artefacto `bior-cam-engine-aarch64`
   verificado; copia local en `~/Proyectos/bior-cam-engine/bior-cam-engine-aarch64`
   lista para `scp` a la Orange Pi).
+- **Corrección rango de color (2026-12-25, probando hardware real):** las
+  cámaras MJPEG genéricas entregan full-range (`yuvj420p`); `-pix_fmt yuv420p`
+  a secas NO convierte el rango y el MP4 salía `yuvj420p/pc` pese a la
+  promesa del README. Fix en engine (`record`/`convert`) y fallback Python:
+  añadir `-color_range tv` (swscale convierte pc→tv y etiqueta `yuv420p/tv`;
+  en fuentes tv/unknown no altera). Detectado porque `validate --strict-pix`
+  del engine rechazó la grabación de la cámara genérica de prueba.
