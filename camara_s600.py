@@ -3596,7 +3596,7 @@ class Panel(QMainWindow):
             cmd += ["-map", "0:v:0"]
             if has_audio:
                 cmd += ["-map", "1:a:0"]
-            cmd += ["-c:v", codec, "-b:v", f"{br}M", "-r", str(fps), "-pix_fmt", "yuv420p"]
+            cmd += ["-c:v", codec, "-b:v", f"{br}M", "-r", str(fps), "-pix_fmt", "yuv420p", "-color_range", "tv"]
             if codec.startswith("hevc"):
                 cmd += ["-tag:v", "hvc1"]
             else:
@@ -3640,6 +3640,7 @@ class Panel(QMainWindow):
                 fallback_cmd = [
                     "/usr/bin/ffmpeg", "-y", "-i", job["mkv"],
                     "-c:v", "libx264", "-preset", "veryfast", "-tag:v", "avc1",
+                    "-pix_fmt", "yuv420p", "-color_range", "tv",
                     "-movflags", "+faststart", job["temp_mp4"]
                 ]
             if os.path.exists(job["temp_mp4"]):
