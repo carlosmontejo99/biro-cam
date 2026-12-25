@@ -231,3 +231,22 @@ _Última actualización: 2026-08-13 — B.I.O.R. Cam v2.11.0_
 - **Pendiente (Fase 1, decisión de Carlos):** extraer a Rust solo el núcleo de
   procesos (enumeración V4L2 por identidad + grabación atómica + supervisión);
   la GUI PySide6/mpv se queda en Python (política `RUST-MIGRACION-BIO.md`).
+
+## Fase 1 Rust · 2026-12-25 (maha-g16) — engine integrado
+
+- **`bior-cam-engine`** (`~/Proyectos/bior-cam-engine/`, binario en
+  `~/.local/bin/`): enumera cámaras (sysfs + captura + ruta estable by-id),
+  modos MJPG/YUYV reales, controles V4L2 (get/set/lista), mics, sonda/validación
+  ffprobe y conversión/grabación atómica validadas. 9 tests unitarios.
+- **Panel integrado** (commit `c3e393c`): `camara_s600.py` localiza el engine
+  (`$BIOR_CAM_ENGINE` → PATH → `usr/bin` del AppImage) y lo usa en
+  `list_camera_devices`, `camera_modes`, `v4l2_set/set_batch/get/details`,
+  `list_mics`, `_media_is_valid`, `_media_duration` y la conversión de
+  grabaciones; sin engine, cae a la implementación Python anterior
+  (equivalencia verificada función a función el 2026-12-25).
+- **Empaquetado:** `AppRun` añade `usr/bin` al PATH y `build_appimage.sh`
+  bundlea el binario si existe en `~/.local/bin` o `~/Proyectos/.../target`;
+  en CI (sin binario) el panel sigue solo-Python.
+- **Pendiente:** build ARM64 del engine para Orange Pi; grabar con el engine
+  desde el panel si se quiere (hoy el panel graba vía mpv y convierte con el
+  engine); decisión sobre mediapipe dentro del bundle (~200 MB).
