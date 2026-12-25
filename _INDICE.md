@@ -247,6 +247,9 @@ _Última actualización: 2026-08-13 — B.I.O.R. Cam v2.11.0_
 - **Empaquetado:** `AppRun` añade `usr/bin` al PATH y `build_appimage.sh`
   bundlea el binario si existe en `~/.local/bin` o `~/Proyectos/.../target`;
   en CI (sin binario) el panel sigue solo-Python.
-- **Pendiente:** build ARM64 del engine para Orange Pi; grabar con el engine
-  desde el panel si se quiere (hoy el panel graba vía mpv y convierte con el
-  engine); decisión sobre mediapipe dentro del bundle (~200 MB).
+- **Pendiente:** grabar con el engine desde el panel si se quiere (hoy el
+  panel graba vía mpv y convierte con el engine); decisión sobre mediapipe
+  dentro del bundle (~200 MB). Build ARM64 del engine: resuelto vía CI del
+  repo `carlosmontejo99/bior-cam-engine` (artefacto `bior-cam-engine-aarch64`
+  verificado; copia local en `~/Proyectos/bior-cam-engine/bior-cam-engine-aarch64`
+  lista para `scp` a la Orange Pi).

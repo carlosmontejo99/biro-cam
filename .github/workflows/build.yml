@@ -57,12 +57,27 @@ jobs:
           wget -O $HOME/.cache/the_curator/appimagetool-${{ matrix.arch }}.AppImage https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.arch }}.AppImage
           chmod +x $HOME/.cache/the_curator/appimagetool-${{ matrix.arch }}.AppImage
 
+      - name: Checkout bior-cam-engine (Rust)
+        uses: actions/checkout@v5
+        with:
+          repository: carlosmontejo99/bior-cam-engine
+          path: engine-src
+
+      - name: Instalar toolchain Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Compilar bior-cam-engine para el bundle
+        run: |
+          cargo build --release --locked --manifest-path engine-src/Cargo.toml
+          mkdir -p $HOME/.local/bin
+          cp engine-src/target/release/bior-cam-engine $HOME/.local/bin/bior-cam-engine
+          $HOME/.local/bin/bior-cam-engine devices || true
+
       - name: Build AppImage
         run: |
           TARGET_ARCH=${{ matrix.arch }} bash packaging/build_appimage.sh
 
-      - name: Upload release asset
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Upload AppImage artifact (siempre; el Release solo va con tag)
         uses: actions/upload-artifact@v4
         with:
           name: appimage-${{ matrix.arch }}
