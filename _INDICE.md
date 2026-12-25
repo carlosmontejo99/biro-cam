@@ -280,3 +280,14 @@ _Última actualización: 2026-08-13 — B.I.O.R. Cam v2.11.0_
   Verificado headless: status/devices/get/set/zoom/effect/mirror/grid/
   timestamp/bitrate/mic/photo_quality/codec/timer/fullscreen/preset/kinect
   status,tilt,view,on (aviso udev)/security/scan/quit.
+- **Kinect E2E real (2026-12-25):** regla udev instalada
+  (`/etc/udev/rules.d/90-kinect.rules`, nodos USB 045e:02ad/02ae/02b0 → 666).
+  libfreenect abre el dispositivo, LED/motor responden, RGB 640×488,
+  profundidad 640×480 uint16, IR y split/PiP vía `bior-cam-ctl kinect ...`;
+  grabación Kinect por CLI → MP4 h264 `yuv420p/tv` validado (2.2 s). Dos bugs
+  reales corregidos: (1) vista dividida fallaba al concatenar RGB 640×488 con
+  depth 640×480 (`np.hstack`) y perdía frames de grabación → resize previo;
+  (2) cerrar la app justo tras «detener» antes de los 800 ms de
+  `_finish_recording` dejaba el MKV huérfano → contador `_finish_pending`
+  incluido en `closeEvent`/`_wait_then_close`. CI run 51862788602 verde con
+  libfreenect en x86_64 y aarch64.
