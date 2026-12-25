@@ -59,7 +59,7 @@ jobs:
           else
             COMP="gcc_linux-64 gxx_linux-64"
           fi
-          $HOME/miniforge3/bin/conda install -y -n biro-cam-build -c conda-forge cmake make cython pkg-config $COMP
+          $HOME/miniforge3/bin/conda install -y -n biro-cam-build -c conda-forge cmake make cython pkg-config libusb $COMP
           CONDA_PREFIX="$ENV_PREFIX" bash packaging/build_libfreenect.sh
 
       - name: Download appimagetool

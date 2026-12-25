@@ -179,6 +179,26 @@ find "$APPDIR/usr" -type d -name "__pycache__" -prune -exec rm -rf {} + 2>/dev/n
 find "$APPDIR/usr" -type d -name "tests" -path "*/site-packages/*" -prune -exec rm -rf {} + 2>/dev/null || true
 rm -rf "$APPDIR/usr/share/man" "$APPDIR/usr/include" 2>/dev/null || true
 
+echo ">> Podando toolchain de compilación (solo se usó para compilar libfreenect)…"
+rm -rf "$APPDIR/usr/"*-conda-linux-gnu "$APPDIR/usr/lib/gcc" "$APPDIR/usr/libexec/gcc" \
+       "$APPDIR/usr/share/cmake"* "$APPDIR/usr/share/doc" "$APPDIR/usr/share/info" \
+       "$APPDIR/usr/lib/python3.12/site-packages/Cython" \
+       "$APPDIR/usr/lib/python3.12/site-packages/cython"* \
+       "$APPDIR/usr/conda-meta"/gcc* "$APPDIR/usr/conda-meta"/gxx* \
+       "$APPDIR/usr/conda-meta"/binutils* "$APPDIR/usr/conda-meta"/cmake* \
+       "$APPDIR/usr/conda-meta"/make* "$APPDIR/usr/conda-meta"/cython* \
+       "$APPDIR/usr/conda-meta"/sysroot* "$APPDIR/usr/conda-meta"/kernel-headers* \
+       "$APPDIR/usr/conda-meta"/_*-linux-* 2>/dev/null || true
+rm -f "$APPDIR/usr/bin/"*-conda-linux-gnu* "$APPDIR/usr/bin/"*-conda_cos* \
+      "$APPDIR/usr/bin/cmake" "$APPDIR/usr/bin/ctest" "$APPDIR/usr/bin/cpack" \
+      "$APPDIR/usr/bin/ccmake" "$APPDIR/usr/bin/cython" "$APPDIR/usr/bin/cythonize" \
+      "$APPDIR/usr/bin/make" "$APPDIR/usr/bin/gmake" \
+      "$APPDIR/usr/bin/pkg-config"* "$APPDIR/usr/bin/pkgconf"* \
+      "$APPDIR/usr/lib/libfreenect.a" "$APPDIR/usr/lib/libfreenect_sync.a" \
+      "$APPDIR/usr/lib/libasan.so"* "$APPDIR/usr/lib/libtsan.so"* \
+      "$APPDIR/usr/lib/libubsan.so"* "$APPDIR/usr/lib/liblsan.so"* \
+      "$APPDIR/usr/lib/libhwasan.so"* 2>/dev/null || true
+
 echo ">> Tamaño del AppDir tras podar:"; du -sh "$APPDIR" | cut -f1
 
 echo ">> Construyendo el AppImage con appimagetool…"

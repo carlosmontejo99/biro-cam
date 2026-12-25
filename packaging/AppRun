@@ -10,7 +10,9 @@ QTDIR="$PREFIX/lib/python3.12/site-packages/PySide6/Qt"
 if [ -d "$QTDIR" ]; then
     export QT_PLUGIN_PATH="$QTDIR/plugins"
     export QT_QPA_PLATFORM_PLUGIN_PATH="$QTDIR/plugins/platforms"
-    export LD_LIBRARY_PATH="$QTDIR/lib:${LD_LIBRARY_PATH:-}"
+    # $PREFIX/lib incluido: libfreenect (compilada localmente, sin RPATH relativo)
+    # y otras libs del entorno se resuelven desde el propio bundle.
+    export LD_LIBRARY_PATH="$QTDIR/lib:$PREFIX/lib:${LD_LIBRARY_PATH:-}"
 fi
 
 export QT_QPA_PLATFORM=xcb
