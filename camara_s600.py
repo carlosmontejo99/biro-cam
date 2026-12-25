@@ -37,6 +37,7 @@ import threading
 
 from PySide6.QtCore import Qt, QTimer, QSettings, QEvent, QProcess, QObject, Signal, QThread, QUrl
 from PySide6.QtGui import QIcon, QPixmap, QShortcut, QKeySequence, QImage, QDesktopServices
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QMainWindow, QProgressBar, QPushButton, QScrollArea, QSlider, QSplitter,
@@ -50,6 +51,35 @@ try:
 except ImportError:
     freenect = None
     FREENECT_AVAILABLE = False
+
+
+def kinect_usb_writable():
+    """Comprueba que existe el Xbox 360 Kinect y que sus nodos USB permiten
+    escritura (regla udev instalada). Devuelve (ok, motivo). Evita lanzar
+    KinectWorker cuando libusb daría LIBUSB_ERROR_ACCESS."""
+    import glob as _glob
+    found = False
+    for base in _glob.glob("/sys/bus/usb/devices/*"):
+        try:
+            with open(os.path.join(base, "idVendor")) as fh:
+                vid = fh.read().strip()
+            with open(os.path.join(base, "idProduct")) as fh:
+                pid = fh.read().strip()
+            if vid != "045e" or pid not in ("02ad", "02ae", "02b0"):
+                continue
+            found = True
+            with open(os.path.join(base, "busnum")) as fh:
+                bus = int(fh.read().strip())
+            with open(os.path.join(base, "devnum")) as fh:
+                dev = int(fh.read().strip())
+            node = f"/dev/bus/usb/{bus:03d}/{dev:03d}"
+            if not os.access(node, os.W_OK):
+                return False, f"sin permiso de escritura en {node} (instala la regla udev: bash packaging/install_kinect_udev.sh)"
+        except (OSError, ValueError):
+            continue
+    if not found:
+        return False, "no se detecta Xbox 360 Kinect por USB"
+    return True, ""
 
 
 def check_kinect_connected():
@@ -2336,6 +2366,11 @@ class Panel(QMainWindow):
             self.launch_mpv()
 
     def _start_kinect(self):
+        ok, why = kinect_usb_writable()
+        if not ok:
+            self._flash(f"⚠ Kinect: {why}")
+            LOG.warning("Kinect no disponible: %s", why)
+            return
         if not self._stop_kinect():
             self._flash("⚠ Kinect anterior aún se está apagando")
             return
@@ -4629,6 +4664,544 @@ class Panel(QMainWindow):
         """)
 
 
+    # ------------------------------------------------------------ control CLI
+    @staticmethod
+    def _ctl_bool(v):
+        if isinstance(v, bool):
+            return v
+        return str(v).strip().lower() in ("1", "true", "on", "yes", "sí", "si")
+
+    def _ctl_status(self):
+        dev_data = self.dev_combo.currentData()
+        kin = getattr(self, "kinect_worker", None)
+        return {
+            "version": VERSION,
+            "engine": ENGINE,
+            "device": {"data": dev_data, "label": self.dev_combo.currentText()},
+            "devices": [{"path": p, "label": l, "real": r} for p, l, r in list_camera_devices()],
+            "resolution": {"index": self.res_combo.currentIndex(),
+                           "label": self.res_combo.currentText()},
+            "modes": [{"width": w, "height": h, "fps": f, "label": lb}
+                      for w, h, f, lb in RESOLUTIONS],
+            "recording": bool(self.recording),
+            "conversions_pending": len(getattr(self, "_conversions", {})),
+            "scan": {
+                "active": bool(getattr(self, "scan_active", False)),
+                "mode": getattr(self, "scan_mode", ""),
+                "qr": getattr(self, "_scan_qr_data", ""),
+                "page_found": bool(getattr(self, "_scan_page_found", False)),
+                "has_result": getattr(self, "_scan_result", None) is not None,
+            },
+            "security": {
+                "active": bool(getattr(self, "security_active", False)),
+                "sensitivity": self.sec_sens_slider.value(),
+                "cooldown": self.sec_cooldown_slider.value(),
+            },
+            "kinect": {
+                "freenect": FREENECT_AVAILABLE,
+                "present": self.dev_combo.findData("kinect") >= 0,
+                "active": bool(kin and kin.running),
+                "tilt": self.tilt_slider.value(),
+                "led": self.led_combo.currentData(),
+                "view": self.kin_view_combo.currentText(),
+                "tracking": self.tracking_check.isChecked(),
+                "usb_ok": kinect_usb_writable()[0],
+            },
+            "zoom": {"slider": self.zoom_slider.value(),
+                     "factor": round(getattr(self, "_zoom_factor", 1.0), 3)},
+            "effect": {"index": self.fx_combo.currentIndex(),
+                       "label": self.fx_combo.currentText()},
+            "mirror": bool(self.mirror),
+            "grid": self.grid_combo.currentIndex(),
+            "bitrate_mbps": self.bitrate_slider.value(),
+            "mic": {"data": self.mic_combo.currentData(),
+                    "label": self.mic_combo.currentText()},
+            "photo_quality": self.photo_quality_combo.currentText(),
+            "timer": self.timer_combo.currentText(),
+            "codec": {"label": self.codec_combo.currentText(),
+                      "value": CODECS[self.codec_combo.currentIndex()][1]},
+            "duration": self.dur_combo.currentText(),
+            "timestamp": self.ts_checkbox.isChecked(),
+            "fullscreen": bool(self.isFullScreen()),
+            "last_video": getattr(self, "_last_video", ""),
+            "status_text": self.status.text(),
+        }
+
+    def _ctl_photo(self):
+        """Foto síncrona: devuelve la ruta real guardada."""
+        self._apply_photo_settings()
+        self._play_shutter()
+        ts = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        os.makedirs(PHOTO_DIR, exist_ok=True)
+        if self.dev_combo.currentData() == "kinect":
+            frame = getattr(self, "_last_kinect_frame", None)
+            if frame is None:
+                return {"ok": False, "error": "sin frame Kinect disponible"}
+            qual = PHOTO_QUALITY[self.photo_quality_combo.currentIndex()][2]
+            path = os.path.join(PHOTO_DIR, f"Foto_{ts}.jpg")
+            ok = bool(cv2.imwrite(path, frame, [cv2.IMWRITE_JPEG_QUALITY, qual]))
+            self._flash(f"📷 Foto Kinect guardada: {os.path.basename(path)}")
+            return {"ok": ok, "path": path}
+        path = os.path.join(PHOTO_DIR, f"Foto_{ts}.jpg")
+        if self.grid:
+            mpv_ipc(["set_property", "vf", self._vf_chain(with_grid=False)])
+            time.sleep(0.15)
+        reply = mpv_ipc_result(["screenshot-to-file", path, "video"], timeout=2.0)
+        for _ in range(60):
+            if os.path.exists(path) and os.path.getsize(path) > 0:
+                break
+            time.sleep(0.03)
+        if self.grid:
+            self._apply_vf()
+        if not (os.path.exists(path) and os.path.getsize(path) > 0):
+            return {"ok": False, "error": f"mpv no generó la foto: {reply.get('error')}"}
+        self._flash(f"📷 Foto guardada: {os.path.basename(path)}")
+        return {"ok": True, "path": path}
+
+    def _ctl_combo_select(self, combo, selector):
+        """Elige un item de QComboBox por índice numérico, data exacta o subcadena."""
+        if selector is None:
+            return None
+        if isinstance(selector, int) or (isinstance(selector, str) and selector.strip().isdigit()):
+            idx = int(selector)
+            return idx if 0 <= idx < combo.count() else None
+        sel = str(selector).strip().lower()
+        for i in range(combo.count()):
+            if sel == str(combo.itemData(i)).lower() or sel in combo.itemText(i).lower():
+                return i
+        return None
+
+    def ctl_dispatch(self, req):
+        """Ejecuta una petición JSON del CLI y devuelve la respuesta."""
+        cmd = str(req.get("cmd") or "").strip().lower()
+        arg = req.get("arg")
+
+        if cmd in ("status", "state"):
+            return {"ok": True, "status": self._ctl_status()}
+
+        if cmd in ("help", "commands"):
+            return {"ok": True, "commands": [
+                "status | devices | modes | controls | get <control> | set <control>=<value>[,...]",
+                "device <index|substr> | resolution <index|label>",
+                "photo | record start|stop|status",
+                "zoom <0..100> | effect <index|name> | mirror on|off | grid <index>",
+                "timestamp on|off | bitrate <mbps> | mic <index|name|none> | photo_quality <index|label>",
+                "timer <index|label> | codec <index|name> | duration <index|label>",
+                "preset lowlight|reset | fullscreen on|off|toggle | open photos|videos | settings save",
+                "scan <qr|doc> start|stop|capture|save|discard|copy|open-url|save-qr|result",
+                "scan style original|bw|color",
+                "security on|off|status | security sens <n> | security cooldown <s>",
+                "kinect status|on|off|snapshot | kinect tilt <deg> | kinect led <0..6|name> | kinect view <rgb|ir|depth|split|pip> | kinect tracking on|off",
+                "quit",
+            ]}
+
+        if cmd == "devices":
+            return {"ok": True, "devices": [
+                {"path": p, "label": l, "real": r} for p, l, r in list_camera_devices()],
+                "kinect_present": self.dev_combo.findData("kinect") >= 0}
+
+        if cmd == "modes":
+            dev = str(req.get("device") or DEV or "")
+            if not dev:
+                return {"ok": False, "error": "sin cámara activa"}
+            modes, fmt = camera_modes(dev)
+            return {"ok": True, "device": dev, "input_format": fmt,
+                    "modes": [{"width": w, "height": h, "fps": f, "label": lb}
+                              for w, h, f, lb in modes]}
+
+        if cmd == "controls":
+            return {"ok": True, "device": DEV,
+                    "controls": {k: list(v) for k, v in v4l2_control_details().items()}}
+
+        if cmd == "get":
+            ctrl = str(req.get("control") or arg or "")
+            if not ctrl:
+                return {"ok": False, "error": "falta control"}
+            return {"ok": True, "control": ctrl, "value": v4l2_get(ctrl)}
+
+        if cmd == "set":
+            controls = req.get("controls")
+            if controls is None and req.get("control") is not None:
+                controls = {str(req["control"]): req.get("value")}
+            if isinstance(controls, str):
+                controls = {k: v for k, v in (p.split("=", 1) for p in controls.split(",") if "=" in p)}
+            if not isinstance(controls, dict) or not controls:
+                return {"ok": False, "error": "uso: set <control>=<valor>[,<control>=<valor>...]"}
+            for k, v in controls.items():
+                v4l2_set(str(k), v)
+            return {"ok": True, "applied": controls}
+
+        if cmd == "device":
+            selector = req.get("device") if req.get("device") is not None else arg
+            if selector is None:
+                return {"ok": False, "error": "falta dispositivo"}
+            idx = self._ctl_combo_select(self.dev_combo, selector)
+            if idx is None:
+                return {"ok": False, "error": f"dispositivo no encontrado: {selector}"}
+            self.dev_combo.setCurrentIndex(idx)
+            return {"ok": True, "device": {"data": self.dev_combo.currentData(),
+                                           "label": self.dev_combo.currentText()}}
+
+        if cmd == "resolution":
+            selector = req.get("resolution") if req.get("resolution") is not None else arg
+            idx = self._ctl_combo_select(self.res_combo, selector)
+            if idx is None:
+                return {"ok": False, "error": f"resolución no encontrada: {selector}"}
+            if self.res_combo.currentIndex() == idx:
+                self.change_resolution(idx)
+            else:
+                self.res_combo.setCurrentIndex(idx)
+            return {"ok": True, "resolution": self.res_combo.currentText(), "index": idx}
+
+        if cmd == "photo":
+            return self._ctl_photo()
+
+        if cmd == "record":
+            action = str(req.get("action") or arg or "status").lower()
+            if action == "start":
+                if not self.recording:
+                    self.toggle_record()
+            elif action == "stop":
+                if self.recording:
+                    self.toggle_record()
+            elif action == "toggle":
+                self.toggle_record()
+            elif action != "status":
+                return {"ok": False, "error": f"acción record desconocida: {action}"}
+            return {"ok": True, "recording": bool(self.recording),
+                    "last_video": getattr(self, "_last_video", ""),
+                    "conversions_pending": len(getattr(self, "_conversions", {}))}
+
+        if cmd == "zoom":
+            val = req.get("value") if req.get("value") is not None else arg
+            try:
+                self.zoom_slider.setValue(max(0, min(100, int(val))))
+            except (TypeError, ValueError):
+                return {"ok": False, "error": "zoom requiere valor 0..100"}
+            return {"ok": True, "zoom": {"slider": self.zoom_slider.value(),
+                                         "factor": round(self._zoom_factor, 3)}}
+
+        if cmd in ("effect", "effecto"):
+            selector = req.get("effect") if req.get("effect") is not None else arg
+            idx = self._ctl_combo_select(self.fx_combo, selector)
+            if idx is None:
+                return {"ok": False, "error": f"efecto no encontrado: {selector}"}
+            self.fx_combo.setCurrentIndex(idx)
+            return {"ok": True, "effect": {"index": idx, "label": self.fx_combo.currentText(),
+                                           "filter": self.effect}}
+
+        if cmd == "mirror":
+            want = self._ctl_bool(req.get("on") if req.get("on") is not None else arg)
+            if bool(self.mirror) != want:
+                self._toggle_mirror()
+            return {"ok": True, "mirror": bool(self.mirror)}
+
+        if cmd == "grid":
+            selector = req.get("grid") if req.get("grid") is not None else arg
+            idx = self._ctl_combo_select(self.grid_combo, selector)
+            if idx is None:
+                return {"ok": False, "error": f"encuadre no encontrado: {selector}"}
+            self.grid_combo.setCurrentIndex(idx)
+            return {"ok": True, "grid": {"index": idx, "label": self.grid_combo.currentText()}}
+
+        if cmd == "timestamp":
+            want = self._ctl_bool(req.get("on") if req.get("on") is not None else arg)
+            self.ts_checkbox.setChecked(want)
+            return {"ok": True, "timestamp": self.ts_checkbox.isChecked()}
+
+        if cmd == "bitrate":
+            val = req.get("value") if req.get("value") is not None else arg
+            try:
+                self.bitrate_slider.setValue(int(val))
+            except (TypeError, ValueError):
+                return {"ok": False, "error": "bitrate requiere entero (Mbps)"}
+            return {"ok": True, "bitrate_mbps": self.bitrate_slider.value()}
+
+        if cmd == "mic":
+            selector = req.get("mic") if req.get("mic") is not None else arg
+            if selector in (None, "none", "off", "0") or str(selector).lower() in ("none", "ninguno", "sin audio"):
+                idx = 0
+            else:
+                idx = self._ctl_combo_select(self.mic_combo, selector)
+            if idx is None:
+                return {"ok": False, "error": f"micrófono no encontrado: {selector}"}
+            self.mic_combo.setCurrentIndex(idx)
+            return {"ok": True, "mic": {"data": self.mic_combo.currentData(),
+                                        "label": self.mic_combo.currentText()}}
+
+        if cmd in ("photo_quality", "timer", "codec", "duration"):
+            attr = {"photo_quality": "photo_quality_combo", "timer": "timer_combo",
+                    "codec": "codec_combo", "duration": "dur_combo"}[cmd]
+            combo = getattr(self, attr)
+            selector = req.get(cmd) if req.get(cmd) is not None else arg
+            idx = None
+            if cmd == "codec" and selector is not None:
+                want = str(selector).strip().lower()
+                for i, (label, val) in enumerate(CODECS):
+                    if want in (val.lower(), label.lower()) or want in label.lower():
+                        idx = i
+                        break
+            if idx is None:
+                idx = self._ctl_combo_select(combo, selector)
+            if idx is None:
+                return {"ok": False, "error": f"valor no encontrado para {cmd}: {selector}"}
+            combo.setCurrentIndex(idx)
+            return {"ok": True, cmd: {"index": idx, "label": combo.currentText()}}
+
+        if cmd == "preset":
+            name = str(req.get("name") or arg or "").strip().lower()
+            if name in ("lowlight", "poca", "poca_luz", "low"):
+                self.preset_lowlight()
+                return {"ok": True, "preset": "lowlight"}
+            if name in ("reset", "default", "nativo"):
+                self.preset_reset()
+                return {"ok": True, "preset": "reset"}
+            return {"ok": False, "error": f"preset desconocido: {name} (lowlight|reset)"}
+
+        if cmd == "fullscreen":
+            val = str(req.get("on") if req.get("on") is not None else (arg or "toggle")).lower()
+            want = not self.isFullScreen() if val == "toggle" else self._ctl_bool(val)
+            if want != self.isFullScreen():
+                self._toggle_fullscreen()
+            return {"ok": True, "fullscreen": bool(self.isFullScreen())}
+
+        if cmd == "open":
+            target = str(req.get("target") or arg or "").lower()
+            if target in ("photos", "fotos", "photo"):
+                self._open_photos(); return {"ok": True, "opened": "photos"}
+            if target in ("videos", "vídeos", "video"):
+                self._open_videos(); return {"ok": True, "opened": "videos"}
+            return {"ok": False, "error": f"destino desconocido: {target} (photos|videos)"}
+
+        if cmd == "settings":
+            action = str(req.get("action") or arg or "save").lower()
+            if action == "save":
+                self._save_settings(); return {"ok": True, "saved": True}
+            if action == "get":
+                return {"ok": True, "settings": self._ctl_status()}
+            return {"ok": False, "error": "uso: settings save|get"}
+
+        if cmd == "scan":
+            sub = str(req.get("action") or "").lower()
+            mode = str(req.get("mode") or "").lower()
+            if sub == "style":
+                comb = self.scan_bw_combo
+                idx = self._ctl_combo_select(comb, req.get("style") or mode)
+                if idx is None:
+                    return {"ok": False, "error": "estilo desconocido (original|bw|color)"}
+                comb.setCurrentIndex(idx)
+                return {"ok": True, "style": comb.currentText()}
+            if sub == "start":
+                mode = {"doc": "scan", "documento": "scan", "qr": "qr"}.get(mode, mode)
+                if mode not in ("qr", "scan"):
+                    return {"ok": False, "error": "uso: scan <qr|doc> start"}
+                if not self.scan_active or self.scan_mode != mode:
+                    self._toggle_scan_mode(mode)
+                return {"ok": True, "scan": {"active": self.scan_active, "mode": self.scan_mode}}
+            if sub == "stop":
+                self._exit_scan_mode()
+                return {"ok": True, "scan": {"active": False}}
+            if not self.scan_active:
+                return {"ok": False, "error": "modo escaneo inactivo"}
+            if sub == "capture":
+                if self.scan_mode != "scan":
+                    return {"ok": False, "error": "capturar solo aplica a modo documento"}
+                self._scan_capture_page(); return {"ok": True, "capturing": True}
+            if sub == "save":
+                self._scan_save_doc(); return {"ok": True}
+            if sub == "discard":
+                self._scan_discard(); return {"ok": True}
+            if sub == "copy":
+                if self.scan_mode == "qr":
+                    self._scan_copy_content()
+                else:
+                    self._scan_copy_image()
+                return {"ok": True}
+            if sub == "open-url":
+                self._scan_open_url(); return {"ok": True}
+            if sub == "save-qr":
+                self._scan_save_qr(); return {"ok": True}
+            if sub == "result":
+                return {"ok": True, "scan": {
+                    "active": self.scan_active, "mode": self.scan_mode,
+                    "qr": getattr(self, "_scan_qr_data", ""),
+                    "page_found": bool(getattr(self, "_scan_page_found", False)),
+                    "has_result": getattr(self, "_scan_result", None) is not None}}
+            return {"ok": False, "error": f"acción scan desconocida: {sub}"}
+
+        if cmd == "security":
+            action = str(req.get("action") or arg or "status").lower()
+            if action == "on":
+                if not self.security_active:
+                    self._toggle_security()
+            elif action == "off":
+                if self.security_active:
+                    self._toggle_security()
+            elif action == "sens":
+                try:
+                    self.sec_sens_slider.setValue(int(req.get("value")))
+                except (TypeError, ValueError):
+                    return {"ok": False, "error": "security sens requiere entero"}
+            elif action == "cooldown":
+                try:
+                    self.sec_cooldown_slider.setValue(int(req.get("value")))
+                except (TypeError, ValueError):
+                    return {"ok": False, "error": "security cooldown requiere entero"}
+            elif action != "status":
+                return {"ok": False, "error": f"acción security desconocida: {action}"}
+            return {"ok": True, "security": {
+                "active": bool(self.security_active),
+                "sensitivity": self.sec_sens_slider.value(),
+                "cooldown": self.sec_cooldown_slider.value()}}
+
+        if cmd == "kinect":
+            action = str(req.get("action") or arg or "status").lower()
+            kin = getattr(self, "kinect_worker", None)
+            if action == "status":
+                return {"ok": True, "kinect": self._ctl_status()["kinect"]}
+            if action == "on":
+                idx = self.dev_combo.findData("kinect")
+                if idx < 0:
+                    return {"ok": False, "error": "Kinect no aparece en la lista de dispositivos"}
+                if self.dev_combo.currentIndex() == idx:
+                    self._on_device_changed(idx)
+                else:
+                    self.dev_combo.setCurrentIndex(idx)
+                kin = getattr(self, "kinect_worker", None)
+                return {"ok": True, "kinect": {"active": bool(kin and kin.running),
+                                               "status_text": self.status.text()}}
+            if action == "off":
+                idx = next((i for i in range(self.dev_combo.count())
+                            if self.dev_combo.itemData(i) != "kinect"), -1)
+                if idx >= 0:
+                    self.dev_combo.setCurrentIndex(idx)
+                else:
+                    self._stop_kinect()
+                return {"ok": True, "kinect": {"active": False}}
+            if action == "tilt":
+                try:
+                    self.tilt_slider.setValue(int(req.get("value")))
+                except (TypeError, ValueError):
+                    return {"ok": False, "error": "kinect tilt requiere entero (-27..27)"}
+                return {"ok": True, "tilt": self.tilt_slider.value()}
+            if action == "led":
+                sel = req.get("value") if req.get("value") is not None else req.get("led")
+                idx = self._ctl_combo_select(self.led_combo, sel)
+                if idx is None:
+                    return {"ok": False, "error": "LED desconocido (índice o nombre)"}
+                self.led_combo.setCurrentIndex(idx)
+                return {"ok": True, "led": {"index": idx, "value": self.led_combo.currentData(),
+                                            "label": self.led_combo.currentText()}}
+            if action in ("view", "mode"):
+                sel = str(req.get("value") or req.get("view") or "").lower()
+                mapping = {"rgb": 0, "color": 0, "ir": 1, "infrared": 1, "depth": 2,
+                           "profundidad": 2, "split": 3, "dividido": 3, "pip": 4, "miniatura": 4}
+                idx = mapping.get(sel, self._ctl_combo_select(self.kin_view_combo, sel))
+                if idx is None:
+                    return {"ok": False, "error": "vista desconocida (rgb|ir|depth|split|pip)"}
+                self.kin_view_combo.setCurrentIndex(idx)
+                return {"ok": True, "view": {"index": idx, "label": self.kin_view_combo.currentText()}}
+            if action == "tracking":
+                want = self._ctl_bool(req.get("value") if req.get("value") is not None else req.get("on"))
+                self.tracking_check.setChecked(want)
+                return {"ok": True, "tracking": self.tracking_check.isChecked()}
+            if action == "snapshot":
+                frame = getattr(self, "_last_kinect_frame", None)
+                if frame is None:
+                    return {"ok": False, "error": "sin frame Kinect disponible"}
+                path = req.get("path")
+                if not path:
+                    os.makedirs(PHOTO_DIR, exist_ok=True)
+                    ts = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+                    path = os.path.join(PHOTO_DIR, f"Kinect_{ts}.jpg")
+                os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+                ok = bool(cv2.imwrite(path, frame))
+                return {"ok": ok, "path": path}
+            return {"ok": False, "error": f"acción kinect desconocida: {action}"}
+
+        if cmd == "quit":
+            QTimer.singleShot(50, self.close)
+            return {"ok": True, "quitting": True}
+
+        return {"ok": False, "error": f"comando desconocido: {cmd or '(vacío)'}"}
+
+
+# ----------------------------------------------------------------------------- Control por CLI
+def ctl_sock_path():
+    base = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    return os.path.join(base, f"bior-cam-ctl-{os.getuid()}.sock")
+
+
+class ControlServer(QObject):
+    """Servidor de control JSON por socket UNIX (una línea por petición).
+    Permite manejar el panel al 100% desde ``bior-cam-engine ctl ...``."""
+
+    def __init__(self, panel, parent=None):
+        super().__init__(parent or panel)
+        self.panel = panel
+        self.path = ctl_sock_path()
+        self._bufs = {}
+        self.server = QLocalServer(self)
+        QLocalServer.removeServer(self.path)
+        if not self.server.listen(self.path):
+            LOG.warning("ControlServer no pudo escuchar en %s: %s",
+                        self.path, self.server.errorString())
+            return
+        try:
+            os.chmod(self.path, 0o600)
+        except OSError:
+            pass
+        self.server.newConnection.connect(self._on_new)
+        LOG.info("ControlServer escuchando en %s", self.path)
+
+    def _on_new(self):
+        while self.server.hasPendingConnections():
+            sock = self.server.nextPendingConnection()
+            self._bufs[sock] = b""
+            sock.readyRead.connect(lambda s=sock: self._on_read(s))
+            sock.disconnected.connect(lambda s=sock: self._drop(s))
+
+    def _drop(self, sock):
+        self._bufs.pop(sock, None)
+        sock.deleteLater()
+
+    def _on_read(self, sock):
+        self._bufs[sock] = self._bufs.get(sock, b"") + bytes(sock.readAll())
+        while b"\n" in self._bufs[sock]:
+            line, self._bufs[sock] = self._bufs[sock].split(b"\n", 1)
+            if not line.strip():
+                continue
+            try:
+                req = json.loads(line.decode("utf-8"))
+                if not isinstance(req, dict):
+                    raise ValueError("se esperaba un objeto JSON")
+            except Exception as exc:
+                self._send(sock, {"ok": False, "error": f"JSON inválido: {exc}"})
+                continue
+            try:
+                resp = self.panel.ctl_dispatch(req)
+            except Exception as exc:
+                LOG.exception("ctl_dispatch falló: %r", req)
+                resp = {"ok": False, "error": str(exc)}
+            self._send(sock, resp)
+
+    @staticmethod
+    def _send(sock, obj):
+        try:
+            sock.write((json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8"))
+            sock.flush()
+        except Exception:
+            pass
+
+    def shutdown(self):
+        try:
+            self.server.close()
+            if os.path.exists(self.path):
+                os.unlink(self.path)
+        except OSError:
+            pass
+
+
 def ensure_single_instance():
     """Garantiza que solo exista 1 instancia activa a la vez para evitar conflictos en el nodo V4L2."""
     try:
@@ -4664,8 +5237,14 @@ def main():
     panel.show()
     panel.raise_()             # traer al frente
     panel.activateWindow()     # darle el foco (por si abre detrás)
+    panel._ctl_server = ControlServer(panel)
 
     def _cleanup_on_exit():
+        try:
+            if getattr(panel, "_ctl_server", None):
+                panel._ctl_server.shutdown()
+        except Exception:
+            pass
         try:
             if getattr(panel, "_vu_proc", None):
                 panel._vu_proc.kill()

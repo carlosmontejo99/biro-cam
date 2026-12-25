@@ -109,7 +109,8 @@ for c in "$REAL_HOME/.local/bin/bior-cam-engine" \
 done
 if [ -n "$ENGINE_BIN" ]; then
     install -Dm755 "$ENGINE_BIN" "$APPDIR/usr/bin/bior-cam-engine"
-    echo "   + $ENGINE_BIN"
+    ln -sf bior-cam-engine "$APPDIR/usr/bin/bior-cam-ctl"
+    echo "   + $ENGINE_BIN (+ alias bior-cam-ctl)"
 else
     echo "   ! sin bior-cam-engine: el panel usará las rutas Python (fallback)"
 fi

@@ -262,3 +262,21 @@ _Última actualización: 2026-08-13 — B.I.O.R. Cam v2.11.0_
   añadir `-color_range tv` (swscale convierte pc→tv y etiqueta `yuv420p/tv`;
   en fuentes tv/unknown no altera). Detectado porque `validate --strict-pix`
   del engine rechazó la grabación de la cámara genérica de prueba.
+
+## Kinect completo + control CLI 100% · 2026-12-25 (maha-g16)
+
+- **libfreenect 0.7.5 + freenect.so** compilados dentro del env de build con
+  `packaging/build_libfreenect.sh` (también en CI, ambas arquitecturas); viaja
+  en la AppImage (conda-pack lo incluye). Sin permisos USB da
+  `LIBUSB_ERROR_ACCESS`: instalar una vez con sudo
+  `bash packaging/install_kinect_udev.sh` (regla 90-kinect.rules para
+  045e:02ad/02ae/02b0). El panel ahora verifica permisos antes de lanzar
+  KinectWorker y muestra un aviso claro en vez de fallar.
+- **Control CLI total:** `ControlServer` (QLocalServer, socket
+  `$XDG_RUNTIME_DIR/bior-cam-ctl-<uid>.sock`, 0600) dentro del panel +
+  `Panel.ctl_dispatch` con todos los comandos; cliente en Rust
+  `bior-cam-engine ctl ...` + symlink `bior-cam-ctl` (dentro de la AppImage
+  en `usr/bin`). Subcomando nuevo `photo` en el engine (captura JPEG headless).
+  Verificado headless: status/devices/get/set/zoom/effect/mirror/grid/
+  timestamp/bitrate/mic/photo_quality/codec/timer/fullscreen/preset/kinect
+  status,tilt,view,on (aviso udev)/security/scan/quit.

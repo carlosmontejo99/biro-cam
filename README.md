@@ -103,6 +103,28 @@ graph TD
   ```bash
   bash packaging/install_desktop.sh
   ```
+- **Control total por CLI (app abierta):** el panel escucha en un socket
+  (`$XDG_RUNTIME_DIR/bior-cam-ctl-<uid>.sock`, 0600) y `bior-cam-ctl` (alias
+  de `bior-cam-engine ctl`) maneja el 100% de funciones: estado, dispositivos,
+  resolución, controles V4L2, foto, grabación, zoom, efectos, espejo,
+  encuadre, bitrate, micro, códec, duración, presets, pantalla completa,
+  escáner QR/documentos, modo seguridad, Kinect (encender/apagar, inclinación,
+  LED, vista RGB/IR/profundidad/split/PiP, tracking, snapshot) y `quit`.
+  ```bash
+  bior-cam-ctl status            # estado completo en JSON
+  bior-cam-ctl photo             # foto síncrona → ruta guardada
+  bior-cam-ctl record start      # / stop
+  bior-cam-ctl scan qr start     # / scan doc start / scan qr result
+  bior-cam-ctl kinect on         # tilt 10 · led verde · view ir · snapshot
+  bior-cam-ctl set "brightness=-10,contrast=55"
+  ```
+- **Kinect (Xbox 360) completo:** libfreenect + bindings Python compilados
+  dentro del entorno (`packaging/build_libfreenect.sh`) y bundleados en la
+  AppImage; RGB, IR, profundidad, motor (tilt) y LED. Una sola vez hay que
+  instalar la regla udev (requiere `sudo`/contraseña):
+  ```bash
+  bash packaging/install_kinect_udev.sh
+  ```
 - **Entorno de Desarrollo Python:**
   ```bash
   biro-cam            # lanzador local (~/.local/bin/biro-cam): AppImage si existe; si no, fuente + env conda

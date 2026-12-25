@@ -51,6 +51,17 @@ jobs:
           fi
           $HOME/miniforge3/bin/pip install conda-pack
 
+      - name: Build libfreenect (Kinect) en el entorno
+        run: |
+          ENV_PREFIX="$HOME/miniforge3/envs/biro-cam-build"
+          if [ "${{ matrix.arch }}" = "aarch64" ]; then
+            COMP="gcc_linux-aarch64 gxx_linux-aarch64"
+          else
+            COMP="gcc_linux-64 gxx_linux-64"
+          fi
+          $HOME/miniforge3/bin/conda install -y -n biro-cam-build -c conda-forge cmake make cython pkg-config $COMP
+          CONDA_PREFIX="$ENV_PREFIX" bash packaging/build_libfreenect.sh
+
       - name: Download appimagetool
         run: |
           mkdir -p $HOME/.cache/the_curator
