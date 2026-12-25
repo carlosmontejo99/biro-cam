@@ -2429,6 +2429,11 @@ class Panel(QMainWindow):
         if view_idx == 2: # Sólo Profundidad
             final_frame = depth_colored
         elif view_idx == 3: # Lado a lado
+            # El RGB de libfreenect puede venir con líneas extra (640x488) y la
+            # profundidad 640x480: igualar altura antes de concatenar.
+            if depth_colored.shape[0] != bgr.shape[0]:
+                depth_colored = cv2.resize(
+                    depth_colored, (depth_colored.shape[1], bgr.shape[0]))
             final_frame = np.hstack((bgr, depth_colored))
         elif view_idx == 4: # PiP
             final_frame = bgr.copy()
@@ -3473,6 +3478,7 @@ class Panel(QMainWindow):
             self.rec_label.setVisible(False)
             self._stop_audio_capture(self._audio_proc)
             self._flash("Procesando vídeo…")
+            self._finish_pending = getattr(self, "_finish_pending", 0) + 1
             QTimer.singleShot(800, self._finish_recording)  # deja cerrar los archivos
         else:
             # 2) arrancar vídeo + (opcional) audio del micro elegido ----------
@@ -3534,6 +3540,7 @@ class Panel(QMainWindow):
             self.rec_label.setVisible(False)
             self._stop_audio_capture(self._audio_proc)
             self._flash("Procesando vídeo Kinect…")
+            self._finish_pending = getattr(self, "_finish_pending", 0) + 1
             QTimer.singleShot(800, self._finish_recording)
         else:
             # Iniciar grabación
@@ -3585,6 +3592,7 @@ class Panel(QMainWindow):
 
     def _finish_recording(self):
         """Convierte la grabación a MP4 (vídeo+audio+efecto) en segundo plano."""
+        self._finish_pending = max(0, getattr(self, "_finish_pending", 0) - 1)
         mkv = self._last_video
         wav = self._audio_wav
         if not (mkv and os.path.exists(mkv) and os.path.getsize(mkv) > 1024):
@@ -3776,6 +3784,7 @@ class Panel(QMainWindow):
 
     _last_video = ""
     _audio_wav = ""
+    _finish_pending = 0
     _audio_proc = None
     _rec_effect = ""
     _rec_bitrate = 6
@@ -4536,6 +4545,7 @@ class Panel(QMainWindow):
         self._rec_timestamp = self.ts_checkbox.isChecked()
         self._rec_codec = CODECS[self.codec_combo.currentIndex()][1]
         self._audio_offset = getattr(self, "_sec_audio_offset", 0.0)
+        self._finish_pending = getattr(self, "_finish_pending", 0) + 1
         QTimer.singleShot(900, self._finish_recording)
 
     def _on_sec_sens(self, v):
@@ -4549,7 +4559,8 @@ class Panel(QMainWindow):
 
     def closeEvent(self, event):
         if not getattr(self, "_close_when_finished", False) and (
-                self.recording or self.security_recording or self._conversions):
+                self.recording or self.security_recording or self._conversions
+                or getattr(self, "_finish_pending", 0) > 0):
             self._close_when_finished = True
             if self.recording:
                 self.toggle_record()
@@ -4596,7 +4607,8 @@ class Panel(QMainWindow):
         super().closeEvent(event)
 
     def _wait_then_close(self):
-        if self.recording or self.security_recording or self._conversions:
+        if (self.recording or self.security_recording or self._conversions
+                or getattr(self, "_finish_pending", 0) > 0):
             QTimer.singleShot(500, self._wait_then_close)
             return
         self.close()
