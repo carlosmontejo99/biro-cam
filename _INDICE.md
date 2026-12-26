@@ -333,3 +333,15 @@ _Última actualización: 2026-08-13 — B.I.O.R. Cam v2.11.0_
   (4K 3840×2160, 1440p, 1080p60, 720p60, 480p30; fotos + MP4 `yuv420p/tv`).
   Ojo: `video9` pasó a ser el nodo gspca del Kinect tras la re-enumeración
   USB; el panel usa rutas by-id/by-path y filtra `driver=kinect`.
+- **Timestamp + mpv flatpak sin drawtext (2026-12-25):** el mpv flatpak 0.42
+  no trae el filtro `drawtext` (`No such filter: 'drawtext'`); con timestamp
+  ON, aplicar `vf` al cambiar resolución mataba mpv (y dejaba colgado
+  `_res_change_busy`, por lo que EMEET no cambiaba tamaño y
+  `_verify_resolution` lanzaba `IndexError` al cambiar de cámara). Fix
+  (commit `0bd1ec9`): `mpv_supports_drawtext()` con caché; si falta, no se
+  incluye drawtext en `_vf_chain` y el timestamp se estampa en la foto con
+  OpenCV (en vídeo lo estampa ffmpeg del sistema al convertir); guarda de
+  índice/índice actual en `_verify_resolution` y reset de `_res_change_busy`
+  en `_on_device_changed`. Verificado en fuente: timestamp ON + integrada
+  480p foto 640×480; EMEET 1080p60 foto 1920×1080; 720p60 foto 1280×720 y
+  vídeo 720p `yuv420p/tv` válido; 0 errores en log. CI run 51873392484.
