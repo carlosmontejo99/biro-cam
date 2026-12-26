@@ -359,3 +359,9 @@ _Última actualización: 2026-08-13 — B.I.O.R. Cam v2.11.0_
      `stream-record` escribiera solo cabecera (1ª grabación bien, siguientes
      vacías; con `--vo=null` 8/8). Fix: quitar esos tres flags (se mantiene
      caché mínima de baja latencia). Bucle de 8 grabaciones: 8/8 (antes 1/8).
+  3. **IR (formato `gray`) con MKV vacío siempre:** con `vo=gpu`/`gpu-next`
+     el stream-record de mpv 0.42 no escribe paquetes para la cámara IR
+     (587 B); con `--vo=x11` (software, trivial a 640×360@15) graba 6.4 MB
+     fiables. Fix (`19fdd84`): `--vo=x11` solo cuando `CAM_INPUT_FORMAT ==
+     "gray"`; resto de cámaras siguen con `vo=gpu` (x11vk/x11egl).
+     Matriz final AppImage: pendiente run 51877714422.
