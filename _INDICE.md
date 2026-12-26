@@ -322,3 +322,14 @@ _Última actualización: 2026-08-13 — B.I.O.R. Cam v2.11.0_
   `down [deg]` (incrementales con clamp) y `status.kinect` expone
   `panel_visible`/`tilt_buttons_visible`. Verificado en aislado (botones hijos
   de kinect_panel oculto por defecto; up7→7, up100→27, down100→−27).
+- **EMEET S600 re-conectada (2026-12-25):** nodo `/dev/video5` (by-id
+  `usb-EMEET_EMEET_SmartCam_S600_A250314000802430-video-index0`); modos
+  4K30, 1440p30, 1080p60, 960p30, 720p60, 576p60, 480p30… La matriz del
+  engine detectó que foto/vídeo salían **siempre 640×480** porque ffmpeg sin
+  `-input_format mjpeg` negocia YUYV y la EMEET cae a 640x480. Fix engine:
+  autodetección MJPG>YUYV>GREY en `photo`/`record`, opción `--format`, y
+  `probe`/`validate` ahora incluyen `video_width/video_height` (commit
+  engine `f1816f5`). Matriz EMEET engine: **10/10 con dimensiones reales**
+  (4K 3840×2160, 1440p, 1080p60, 720p60, 480p30; fotos + MP4 `yuv420p/tv`).
+  Ojo: `video9` pasó a ser el nodo gspca del Kinect tras la re-enumeración
+  USB; el panel usa rutas by-id/by-path y filtra `driver=kinect`.
