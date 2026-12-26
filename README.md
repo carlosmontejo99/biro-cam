@@ -12,9 +12,11 @@ Ubuntu), con AppImage autónoma para ambas arquitecturas.
 Incluye un **núcleo de procesos en Rust** (`bior-cam-engine`) y **control total
 por CLI** (`bior-cam-ctl`) sobre la aplicación abierta.
 
-📽️ **Presentación**: [`docs/B.I.O.R._Cam_v2.13.0_Presentacion.html`](docs/B.I.O.R._Cam_v2.13.0_Presentacion.html)
-(narración embebida con la voz de Carlos Montejo Dávila en OmniVoice) ·
+📽️ **Presentación**: **[Ver en el navegador (HTML con narración)](https://carlosmontejo99.github.io/biro-cam/B.I.O.R._Cam_v2.13.0_Presentacion.html)**
+— 13 diapositivas con la voz de Carlos Montejo Dávila en OmniVoice ·
+[Portada de presentaciones](https://carlosmontejo99.github.io/biro-cam/) ·
 [PDF 16:9](docs/B.I.O.R._Cam_v2.13.0_Presentacion.pdf) ·
+[fuente HTML en el repo](docs/B.I.O.R._Cam_v2.13.0_Presentacion.html) ·
 [CHANGELOG](CHANGELOG.md).
 
 ---

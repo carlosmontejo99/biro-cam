@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B.I.O.R. Cam v2.13.5 — Presentaciones y documentos</title>
+<style>
+  :root { --bg:#0b1220; --panel:#111a2e; --borde:#24334f; --txt:#e2e8f0; --sub:#94a3b8; --azul:#3b82f6; --teal:#2dd4bf; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font-family:Inter,'Segoe UI',Arial,sans-serif; display:flex; justify-content:center; padding:48px 20px; }
+  .wrap { max-width:860px; width:100%; }
+  .kicker { color:var(--teal); font-size:13px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; margin-bottom:8px; }
+  h1 { font-size:34px; margin:0 0 6px; line-height:1.15; }
+  .sub { color:var(--sub); font-size:15.5px; margin:0 0 26px; line-height:1.55; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; }
+  a.card { display:block; background:var(--panel); border:1px solid var(--borde); border-radius:14px; padding:20px 22px; text-decoration:none; color:var(--txt); transition:border-color .15s, transform .15s; }
+  a.card:hover { border-color:var(--azul); transform:translateY(-2px); }
+  .card .tag { display:inline-block; font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; padding:3px 9px; border-radius:999px; margin-bottom:10px; }
+  .tag-blue { background:#1d4ed8; color:#dbeafe; }
+  .tag-teal { background:#0f766e; color:#ccfbf1; }
+  .tag-slate { background:#334155; color:#e2e8f0; }
+  .card h2 { font-size:17.5px; margin:0 0 8px; }
+  .card p { color:var(--sub); font-size:13.5px; line-height:1.5; margin:0; }
+  .badge { color:#fbbf24; font-size:12.5px; margin-top:8px; display:block; }
+  footer { margin-top:30px; color:var(--sub); font-size:12.5px; line-height:1.7; border-top:1px solid var(--borde); padding-top:16px; }
+  footer a { color:#93c5fd; }
+  code { background:#1e293b; padding:1px 6px; border-radius:5px; font-size:12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="kicker">Presentación oficial · 26 de diciembre de 2026</div>
+  <h1>B.I.O.R. Cam v2.13.5</h1>
+  <p class="sub">Panel UVC multi-cámara con núcleo Rust y soporte completo Kinect (RGB, IR, profundidad, motor y LED). Núcleo <code>bior-cam-engine</code>, CLI <code>bior-cam-ctl</code> y AppImage para x86_64 y aarch64.</p>
+
+  <div class="grid">
+    <a class="card" href="./B.I.O.R._Cam_v2.13.0_Presentacion.html">
+      <span class="tag tag-blue">Recomendado</span>
+      <h2>Presentación interactiva (HTML)</h2>
+      <p>13 diapositivas en pantalla completa con navegación por teclado y <strong>narración de audio con la voz de Carlos Montejo Dávila</strong> (OmniVoice). Se abre directo en el navegador.</p>
+      <span class="badge">▶ Con audio · requiere reproducción manual por diapositiva</span>
+    </a>
+    <a class="card" href="./B.I.O.R._Cam_v2.13.0_Presentacion.pdf">
+      <span class="tag tag-teal">Ligero</span>
+      <h2>Presentación estática (PDF 16:9)</h2>
+      <p>Las mismas 13 diapositivas en PDF, 13 páginas. Ideal para descargar, imprimir o leer rápido sin esperar el audio.</p>
+      <span class="badge">📄 Sin audio · visualización instantánea</span>
+    </a>
+    <a class="card" href="https://github.com/carlosmontejo99/biro-cam">
+      <span class="tag tag-slate">Código</span>
+      <h2>Repositorio principal</h2>
+      <p>Panel <code>camara_s600.py</code>, instalador, AppImages, documentación y CHANGELOG.</p>
+      <span class="badge">github.com/carlosmontejo99/biro-cam</span>
+    </a>
+    <a class="card" href="https://github.com/carlosmontejo99/bior-cam-engine">
+      <span class="tag tag-slate">Núcleo</span>
+      <h2>Núcleo en Rust</h2>
+      <p><code>bior-cam-engine</code>: V4L2, validación atómica con ffprobe/ffmpeg y CLI. Repositorio 100 % Rust.</p>
+      <span class="badge">github.com/carlosmontejo99/bior-cam-engine</span>
+    </a>
+  </div>
+
+  <footer>
+    <strong>MC Carlos Montejo Dávila</strong> · UACJ / DCQB · «Las ideas ya no se archivan: se ejecutan».<br>
+    DOI: <a href="https://doi.org/10.5281/zenodo.21304061">10.5281/zenodo.21304061</a> ·
+    <a href="https://github.com/carlosmontejo99/biro-cam/blob/main/CHANGELOG.md">CHANGELOG</a> ·
+    <a href="./B.I.O.R._Cam_v2.13.0_Presentacion.html">HTML</a> ·
+    <a href="./B.I.O.R._Cam_v2.13.0_Presentacion.pdf">PDF</a>
+  </footer>
+</div>
+</body>
+</html>
