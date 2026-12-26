@@ -115,7 +115,7 @@ graph TD
   bior-cam-ctl photo             # foto síncrona → ruta guardada
   bior-cam-ctl record start      # / stop
   bior-cam-ctl scan qr start     # / scan doc start / scan qr result
-  bior-cam-ctl kinect on         # tilt 10 · led verde · view ir · snapshot
+  bior-cam-ctl kinect on         # tilt 10 · up 5 · down 5 · led verde · view ir · snapshot
   bior-cam-ctl set "brightness=-10,contrast=55"
   ```
 - **Kinect (Xbox 360) completo:** libfreenect + bindings Python compilados

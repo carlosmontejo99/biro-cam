@@ -316,3 +316,9 @@ _Última actualización: 2026-08-13 — B.I.O.R. Cam v2.11.0_
     (b) `ctl resolution` con el mismo índice recargaba el stream e IR moría →
     no-op; (c) nodo V4L2 `gspca` del Kinect (y10b) oculto de la lista (Kinect
     va por libfreenect); (d) ffmpeg del engine con `-nostdin`.
+- **Control de motor Kinect (2026-12-25):** botones **▲ Subir / ▼ Bajar**
+  (±5°, rango ±27°) añadidos dentro de `kinect_panel` — solo se muestran con
+  Dispositivo = Xbox 360 Kinect; además `bior-cam-ctl kinect up [deg]` /
+  `down [deg]` (incrementales con clamp) y `status.kinect` expone
+  `panel_visible`/`tilt_buttons_visible`. Verificado en aislado (botones hijos
+  de kinect_panel oculto por defecto; up7→7, up100→27, down100→−27).
