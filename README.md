@@ -1,4 +1,4 @@
-# B.I.O.R. Cam v2.13.3 — Panel UVC multi-cámara con núcleo Rust y soporte completo Kinect
+# B.I.O.R. Cam v2.13.4 — Panel UVC multi-cámara con núcleo Rust y soporte completo Kinect
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21304061.svg)](https://doi.org/10.5281/zenodo.21304061)
 
@@ -16,6 +16,28 @@ por CLI** (`bior-cam-ctl`) sobre la aplicación abierta.
 (narración embebida con la voz de Carlos Montejo Dávila en OmniVoice) ·
 [PDF 16:9](docs/B.I.O.R._Cam_v2.13.0_Presentacion.pdf) ·
 [CHANGELOG](CHANGELOG.md).
+
+---
+
+## 🚀 Novedades v2.13.4
+
+- **Análisis ENF opcional en la app:** casilla `📡 Análisis ENF (experimental)`
+  en el panel (persistente, también `bior-cam-ctl enf on|off|status`). Tras
+  publicar el MP4 validado y **sin bloquear** la UI ni la notificación normal,
+  lanza `bior-cam-engine enf analyze` en un proceso separado usando el WAV
+  `pre_aac_wav` (se conserva hasta terminar el análisis, con timeout 60 s y
+  limpieza garantizada) y escribe `<video>.enf.json`. El panel muestra
+  `ENF: ok 16.1 dB · cob 1.00`, `ENF: señal insuficiente`, `ENF: sin audio` o
+  `ENF: error`; un fallo de ENF nunca afecta al MP4.
+- **Motor Rust:** `bior-cam-engine enf analyze|compare` en Rust puro (FFT
+  radix-2 propia, sin dependencias nuevas ni SciPy): multi-armónico
+  60/120/180/240 Hz, banda ±0.5 Hz, `no_audio`/`insufficient_signal`,
+  discontinuidades `review_only` y bootstrap de bloques móviles. Paridad
+  numérica verificada con el prototipo Python (mismos SNR/cobertura/frecuencia
+  y detección sintética).
+- **Verificado:** grabación Kinect + micrófono Kinect 15 s con ENF activo →
+  MP4 H.265+AAC intacto, sidecar `pre_aac_wav` `ok` cobertura 1.0 SNR 16.06 dB,
+  WAV eliminado tras el análisis, 0 notificaciones críticas.
 
 ---
 
@@ -101,6 +123,7 @@ bior-cam-ctl codec <libx264|libx265|...> | duration <i|texto> | photo_quality <i
 bior-cam-ctl timer <i|texto> | preset lowlight|reset | fullscreen on|off|toggle
 bior-cam-ctl open photos|videos | settings save | quit
 bior-cam-ctl scan <qr|doc> start|stop|capture|save|discard|copy|open-url|save-qr|result
+bior-cam-ctl enf on|off|status
 bior-cam-ctl security on|off|status|sens <n>|cooldown <s>
 bior-cam-ctl kinect status|on|off|tilt <deg>|up [deg]|down [deg]
 bior-cam-ctl kinect led <0..6|nombre> | view <rgb|ir|depth|split|pip>

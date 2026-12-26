@@ -31,6 +31,11 @@
     <binary>Biro-Cam-x86_64.AppImage</binary>
   </provides>
   <releases>
+    <release version="2.13.4" date="2026-12-26">
+      <description>
+        <p>Adds optional post-recording ENF (Electric Network Frequency) analysis: a persistent experimental checkbox in the panel runs bior-cam-engine enf analyze on the pre-AAC WAV in a detached process after the validated MP4 is published, writes &lt;video&gt;.enf.json, updates an ENF status label and never blocks or alters the MP4 on failure. Adds native Rust enf analyze|compare subcommands with multi-harmonic 60/120/180/240 Hz analysis (Mexico 60 Hz), honest no_audio/insufficient_signal states, review-only discontinuities and parity with the Python prototype.</p>
+      </description>
+    </release>
     <release version="2.13.3" date="2026-12-25">
       <description>
         <p>Adds Xbox 360 Kinect NUI Audio microphone capture via a bundled native kinect-audio helper (raw 4-microphone mix to 16 kHz mono WAV, selectable as a microphone in the app; requires local audios.bin firmware not redistributed). Includes tools/enf prototype (multi-harmonic ENF analyzer, cross-check compare and self-contained HTML+SVG report).</p>

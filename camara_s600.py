@@ -99,7 +99,7 @@ def check_kinect_connected():
 
 # ----------------------------------------------------------------------------- Config
 APP_DIR   = os.path.dirname(os.path.abspath(__file__))
-VERSION   = "v2.13.3"
+VERSION   = "v2.13.4"
 LOG = logging.getLogger("bior-cam")
 
 
@@ -2166,6 +2166,20 @@ class Panel(QMainWindow):
         self.ts_checkbox.toggled.connect(self._on_ts_toggle)
         lay.addWidget(self.ts_checkbox)
 
+        # ---- Análisis ENF opcional (post-grabación, no bloqueante) ----------
+        self.enf_check = QCheckBox("📡 Análisis ENF (experimental)")
+        self.enf_check.setToolTip(
+            "Extrae la firma de frecuencia de la red eléctrica (60 Hz México) del audio "
+            "grabado y guarda <video>.enf.json. Mide calidad/firma y anomalías a revisar; "
+            "no estima fecha ni autenticidad.")
+        self.enf_check.toggled.connect(self._on_enf_toggled)
+        lay.addWidget(self.enf_check)
+        self.enf_status = QLabel("ENF: inactivo")
+        self.enf_status.setWordWrap(True)
+        self.enf_status.setStyleSheet("color:#8aa; padding:2px 0;")
+        self.enf_status.hide()
+        lay.addWidget(self.enf_status)
+
         self.mirror = False
         self.effect = ""
         self.grid = 0
@@ -2364,6 +2378,7 @@ class Panel(QMainWindow):
         self._sec_rec_path = ""
         self._sec_last_frame = None
         self._conversions = {}
+        self._enf_jobs = {}
         self.security_engine = SecurityEngine(self)
         self.security_engine.frame_ready.connect(self._security_frame_cb)
         self.security_engine.motion_detected.connect(self._on_sec_motion)
@@ -3128,6 +3143,24 @@ class Panel(QMainWindow):
             self.toggle_record()
 
     # ----------------------------------------------------------------- medidor VU
+    def _on_enf_toggled(self, checked):
+        if hasattr(self, "enf_status"):
+            self.enf_status.setVisible(bool(checked))
+            if checked:
+                if not self._enf_jobs:
+                    self.enf_status.setText("ENF: listo (se analizará al grabar)")
+                    self.enf_status.setToolTip("El análisis corre en segundo plano tras publicar el MP4; no bloquea la grabación.")
+            else:
+                self.enf_status.setText("ENF: inactivo")
+
+    def _set_enf_status(self, text, tooltip=""):
+        if hasattr(self, "enf_status"):
+            self.enf_status.setText(text)
+            if tooltip:
+                self.enf_status.setToolTip(tooltip)
+            if hasattr(self, "enf_check") and self.enf_check.isChecked():
+                self.enf_status.show()
+
     def _restart_vu(self):
         if self._vu_proc:
             self._vu_proc.kill()
@@ -3391,6 +3424,8 @@ class Panel(QMainWindow):
             self.timer_combo.setCurrentIndex(int(s.value("photo_timer")))
         if s.contains("timestamp"):
             self.ts_checkbox.setChecked(s.value("timestamp") == "true")
+        if s.contains("enf"):
+            self.enf_check.setChecked(s.value("enf") == "true")
         if s.contains("codec"):
             self.codec_combo.setCurrentIndex(int(s.value("codec")))
         if s.contains("dur"):
@@ -3462,6 +3497,7 @@ class Panel(QMainWindow):
         s.setValue("photo_quality", self.photo_quality_combo.currentIndex())
         s.setValue("photo_timer", self.timer_combo.currentIndex())
         s.setValue("timestamp", "true" if self.ts_checkbox.isChecked() else "false")
+        s.setValue("enf", "true" if getattr(self, "enf_check", None) and self.enf_check.isChecked() else "false")
         s.setValue("codec", self.codec_combo.currentIndex())
         s.setValue("dur", self.dur_combo.currentIndex())
         s.setValue("mirror", "true" if self.mirror else "false")
@@ -3898,6 +3934,7 @@ class Panel(QMainWindow):
             "temp_mp4": temp_mp4, "require_audio": has_audio,
             "timestamp": timestamp_file, "log": log_path, "cmd": cmd,
             "hardware_codec": codec, "retried_software": False,
+            "enf": bool(getattr(self, "enf_check", None) and self.enf_check.isChecked()),
         }
         QTimer.singleShot(500, lambda pid=proc.pid: self._poll_conversion(pid))
         self._flash("🎬 Procesando vídeo…")
@@ -3952,9 +3989,31 @@ class Panel(QMainWindow):
             os.unlink(job["timestamp"])
         if ok:
             os.replace(job["temp_mp4"], job["mp4"])
-            for path in (job["mkv"], job["wav"]):
-                if path and os.path.exists(path):
-                    os.unlink(path)
+            # MKV temporal ya no se necesita; el WAV se conserva solo si ENF
+            # está activo hasta que termine el analizador desacoplado.
+            if job["mkv"] and os.path.exists(job["mkv"]):
+                try:
+                    os.unlink(job["mkv"])
+                except OSError:
+                    pass
+            wav_path = job.get("wav") or ""
+            enf_started = False
+            if (job.get("enf") and wav_path and os.path.exists(wav_path)
+                    and os.path.getsize(wav_path) > 4096 and ENGINE):
+                enf_started = self._start_enf_job(job["mp4"], wav_path)
+            if not enf_started:
+                if job.get("enf") and (not wav_path or not os.path.exists(wav_path)
+                                       or os.path.getsize(wav_path) <= 4096):
+                    self._set_enf_status("ENF: sin audio",
+                                         "La grabación no tiene pista de audio para analizar.")
+                elif job.get("enf") and not ENGINE:
+                    self._set_enf_status("ENF: engine no disponible",
+                                         "bior-cam-engine no está instalado; ENF omitido sin afectar el MP4.")
+                if wav_path and os.path.exists(wav_path):
+                    try:
+                        os.unlink(wav_path)
+                    except OSError:
+                        pass
             if detail == "sin_audio":
                 self._flash("✅ Vídeo listo (sin pista de audio)")
                 subprocess.Popen(["notify-send", "✅ Vídeo listo", f"{os.path.basename(job['mp4'])} (sin audio)"], env=clean_env())
@@ -3976,8 +4035,92 @@ class Panel(QMainWindow):
         subprocess.Popen(["notify-send", "-u", "critical", "⚠️ Error al guardar vídeo", detail], env=clean_env())
         self._maybe_close_after_conversion()
 
+    def _start_enf_job(self, mp4, wav):
+        """Lanza `bior-cam-engine enf analyze` en proceso separado; nunca bloquea
+        la publicación del MP4 ni emite notificaciones críticas."""
+        sidecar = mp4 + ".enf.json"
+        try:
+            if os.path.exists(sidecar):
+                os.unlink(sidecar)
+        except OSError:
+            pass
+        cmd = [ENGINE, "enf", "analyze", wav, "--out", sidecar,
+               "--video", mp4, "--quiet"]
+        try:
+            proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, env=clean_env())
+        except (OSError, subprocess.SubprocessError) as exc:
+            LOG.warning("ENF no pudo iniciarse: %s", exc)
+            return False
+        self._enf_jobs[proc.pid] = {
+            "proc": proc, "wav": wav, "mp4": mp4, "sidecar": sidecar,
+            "t0": time.monotonic(),
+        }
+        self._set_enf_status("ENF: analizando…", f"Analizando {os.path.basename(mp4)} en segundo plano")
+        QTimer.singleShot(400, lambda pid=proc.pid: self._poll_enf(pid))
+        return True
+
+    def _poll_enf(self, pid):
+        job = self._enf_jobs.get(pid)
+        if not job:
+            return
+        rc = job["proc"].poll()
+        if rc is None:
+            if time.monotonic() - job["t0"] < 60.0:
+                QTimer.singleShot(400, lambda p=pid: self._poll_enf(p))
+                return
+            try:
+                job["proc"].kill()
+            except Exception:
+                pass
+            rc = -9
+        self._enf_jobs.pop(pid, None)
+        wav = job.get("wav") or ""
+        if wav and os.path.exists(wav):
+            try:
+                os.unlink(wav)
+            except OSError:
+                pass
+        sidecar = job["sidecar"]
+        if rc == -9:
+            self._set_enf_status("ENF: tiempo agotado", sidecar)
+            LOG.warning("ENF tiempo agotado: %s", os.path.basename(job["mp4"]))
+            self._maybe_close_after_conversion()
+            return
+        data = {}
+        if rc == 0 and os.path.exists(sidecar):
+            try:
+                with open(sidecar, encoding="utf-8") as fh:
+                    data = json.load(fh)
+            except Exception as exc:
+                LOG.warning("ENF sidecar ilegible: %s", exc)
+        st = data.get("status")
+        if st == "ok":
+            snr = data.get("snr_db")
+            cov = data.get("coverage_ratio")
+            hu = data.get("harmonic_used")
+            med = (data.get("summary") or {}).get("median_freq_hz")
+            msg = (f"ENF: ok {snr:.1f} dB · cob {cov:.2f}" if snr is not None
+                   else "ENF: ok")
+            tip = (f"{sidecar}\nArmónico {hu} Hz · f mediana {med} Hz\n"
+                   "Firma/calidad; no fecha ni autenticidad.")
+        elif st == "insufficient_signal":
+            msg = "ENF: señal insuficiente"
+            tip = f"{sidecar}\nSin línea de red confiable en suficientes ventanas."
+        elif st == "no_audio":
+            msg = "ENF: sin audio"
+            tip = f"{sidecar}\nLa grabación no tiene pista de audio."
+        else:
+            msg = "ENF: error"
+            tip = sidecar + (f"\n{data.get('error','')}" if data.get("error") else "")
+            LOG.warning("ENF falló para %s (rc=%s)", os.path.basename(job["mp4"]), rc)
+        self._set_enf_status(msg, tip)
+        LOG.info("ENF %s -> %s", os.path.basename(job["mp4"]), msg)
+        self._maybe_close_after_conversion()
+
     def _maybe_close_after_conversion(self):
-        if getattr(self, "_close_when_finished", False) and not self._conversions:
+        if (getattr(self, "_close_when_finished", False)
+                and not self._conversions and not getattr(self, "_enf_jobs", {})):
             QTimer.singleShot(100, self.close)
 
     def _recover_interrupted_conversions(self):
@@ -4805,6 +4948,7 @@ class Panel(QMainWindow):
     def closeEvent(self, event):
         if not getattr(self, "_close_when_finished", False) and (
                 self.recording or self.security_recording or self._conversions
+                or getattr(self, "_enf_jobs", {})
                 or getattr(self, "_finish_pending", 0) > 0):
             self._close_when_finished = True
             if self.recording:
@@ -4969,6 +5113,9 @@ class Panel(QMainWindow):
                       for w, h, f, lb in RESOLUTIONS],
             "recording": bool(self.recording),
             "conversions_pending": len(getattr(self, "_conversions", {})),
+            "enf": {"enabled": bool(getattr(self, "enf_check", None) and self.enf_check.isChecked()),
+                    "status_text": self.enf_status.text() if hasattr(self, "enf_status") else "",
+                    "pending": len(getattr(self, "_enf_jobs", {}))},
             "scan": {
                 "active": bool(getattr(self, "scan_active", False)),
                 "mode": getattr(self, "scan_mode", ""),
@@ -5094,6 +5241,7 @@ class Panel(QMainWindow):
                 "preset lowlight|reset | fullscreen on|off|toggle | open photos|videos | settings save",
                 "scan <qr|doc> start|stop|capture|save|discard|copy|open-url|save-qr|result",
                 "scan style original|bw|color",
+                "enf on|off|status",
                 "security on|off|status | security sens <n> | security cooldown <s>",
                 "kinect status|on|off|snapshot | kinect tilt <deg> | kinect up [deg] | kinect down [deg] | kinect led <0..6|name> | kinect view <rgb|ir|depth|split|pip> | kinect tracking on|off",
                 "quit",
@@ -5337,6 +5485,19 @@ class Panel(QMainWindow):
                     "page_found": bool(getattr(self, "_scan_page_found", False)),
                     "has_result": getattr(self, "_scan_result", None) is not None}}
             return {"ok": False, "error": f"acción scan desconocida: {sub}"}
+
+        if cmd == "enf":
+            action = str(req.get("action") or arg or "status").lower()
+            if action == "on":
+                self.enf_check.setChecked(True)
+            elif action == "off":
+                self.enf_check.setChecked(False)
+            elif action != "status":
+                return {"ok": False, "error": f"acción enf desconocida: {action} (on|off|status)"}
+            return {"ok": True, "enf": {
+                "enabled": bool(self.enf_check.isChecked()),
+                "status_text": self.enf_status.text() if hasattr(self, "enf_status") else "",
+                "pending": len(getattr(self, "_enf_jobs", {}))}}
 
         if cmd == "security":
             action = str(req.get("action") or arg or "status").lower()

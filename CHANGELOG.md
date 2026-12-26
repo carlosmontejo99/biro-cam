@@ -1,5 +1,30 @@
 # Changelog — B.I.O.R. Cam
 
+## v2.13.4 — 2026-12-26
+
+### Añadido
+- **Análisis ENF opt-in en la app:** `QCheckBox "📡 Análisis ENF (experimental)"`
+  + etiqueta de estado; persistencia (`enf`); `bior-cam-ctl enf on|off|status`
+  en panel y cliente Rust. Tras `os.replace` del MP4, `_start_enf_job()` lanza
+  `bior-cam-engine enf analyze <wav> --out <mp4>.enf.json --video <mp4>`
+  desacoplado, conserva el WAV `pre_aac_wav` hasta que termina (timeout 60 s,
+  borrado garantizado), actualiza `ENF: ok X dB · cob Y` / `señal insuficiente`
+  / `sin audio` / `error` y nunca emite notificación crítica ni bloquea el MP4.
+  `closeEvent` y `_maybe_close_after_conversion` esperan trabajos ENF.
+- **Motor Rust `enf`:** `bior-cam-engine enf analyze|compare` en `src/enf.rs`
+  (FFT radix-2 propia, sin dependencias nuevas): multi-armónico configurable,
+  banda ±0.5 Hz, estados honestos, métricas, serie, detalle por ventana,
+  discontinuidades `review_only`, bootstrap de bloques móviles y compare con
+  convención de lag documentada. Paridad exacta con `tools/enf/` en inte­grada,
+  genérica, Kinect, EMEET, constante sintética y corte sintético.
+
+### Verificado
+- App fuente con ENF activo + Kinect/mic Kinect 15 s: sidecar `pre_aac_wav`
+  `status=ok`, cobertura 1.0, SNR 16.055 dB, armónico 60 Hz, MP4 `hevc`+AAC
+  conservado, WAV eliminado, notificación normal y 0 críticas.
+- `tools/enf/test_enf.py` 8/8; `cargo test` 10/10; binario Rust sin rpath ni
+  libs de miniforge.
+
 ## v2.13.3 — 2026-12-25
 
 ### Añadido

@@ -180,3 +180,14 @@ condiciones de acoplamiento debe repetirse la medición.
   corte vs sin corte), doble certificación (frecuencia + fase/soporte
   multi-armónico, que siguen siendo solo indicios para revisión).
 - Incertidumbre por bootstrap de bloques móviles en lugar de confianza fingida.
+
+## Integración en la app (v2.13.4)
+
+El panel incluye la casilla opt-in `📡 Análisis ENF (experimental)` y el motor
+Rust `bior-cam-engine enf analyze|compare` (`src/enf.rs`) con paridad numérica
+con este prototipo. Al publicar el MP4 validado, la app lanza el análisis en un
+proceso separado sobre el WAV `pre_aac_wav`, conserva el WAV hasta terminar
+(timeout 60 s) y escribe `<video>.enf.json`; el panel muestra el estado ENF y
+un fallo de ENF no afecta al MP4 ni a las notificaciones normales. Este script
+Python sigue siendo la referencia/oráculo de pruebas y genera el reporte HTML
+autocontenido.
