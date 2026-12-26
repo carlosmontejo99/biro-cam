@@ -2225,6 +2225,17 @@ class Panel(QMainWindow):
         tilt_row.addWidget(self.tilt_val_lbl)
         kin_lay.addLayout(tilt_row)
 
+        # 2b. Botones de motor ▲/▼ (hijos de kinect_panel: solo visibles con Kinect)
+        tilt_btn_row = QHBoxLayout()
+        self.btn_tilt_down = QPushButton("▼ Bajar")
+        self.btn_tilt_up = QPushButton("▲ Subir")
+        for btn, delta in ((self.btn_tilt_down, -5), (self.btn_tilt_up, 5)):
+            btn.setMinimumHeight(30)
+            btn.setToolTip("Mueve el motor del Kinect 5° (solo Kinect, rango ±27°)")
+            btn.clicked.connect(lambda _=False, d=delta: self._nudge_tilt(d))
+            tilt_btn_row.addWidget(btn)
+        kin_lay.addLayout(tilt_btn_row)
+
         # 3. Selector de LED
         led_row = QHBoxLayout()
         led_row.addWidget(QLabel("LED Frontal:"))
@@ -2417,6 +2428,10 @@ class Panel(QMainWindow):
         self.tilt_val_lbl.setText(f"{val}°")
         if hasattr(self, "kinect_worker") and self.kinect_worker:
             self.kinect_worker.set_tilt(val)
+
+    def _nudge_tilt(self, delta):
+        """Mueve el motor del Kinect ±delta grados (botones exclusivos Kinect)."""
+        self.tilt_slider.setValue(max(-27, min(27, self.tilt_slider.value() + int(delta))))
 
     def _on_kinect_settings_changed(self):
         if hasattr(self, "kinect_worker") and self.kinect_worker:
@@ -4736,6 +4751,9 @@ class Panel(QMainWindow):
                 "view": self.kin_view_combo.currentText(),
                 "tracking": self.tracking_check.isChecked(),
                 "usb_ok": kinect_usb_writable()[0],
+                "panel_visible": self.kinect_panel.isVisible(),
+                "tilt_buttons_visible": (self.btn_tilt_up.isVisible()
+                                         and self.btn_tilt_down.isVisible()),
             },
             "zoom": {"slider": self.zoom_slider.value(),
                      "factor": round(getattr(self, "_zoom_factor", 1.0), 3)},
@@ -4821,7 +4839,7 @@ class Panel(QMainWindow):
                 "scan <qr|doc> start|stop|capture|save|discard|copy|open-url|save-qr|result",
                 "scan style original|bw|color",
                 "security on|off|status | security sens <n> | security cooldown <s>",
-                "kinect status|on|off|snapshot | kinect tilt <deg> | kinect led <0..6|name> | kinect view <rgb|ir|depth|split|pip> | kinect tracking on|off",
+                "kinect status|on|off|snapshot | kinect tilt <deg> | kinect up [deg] | kinect down [deg] | kinect led <0..6|name> | kinect view <rgb|ir|depth|split|pip> | kinect tracking on|off",
                 "quit",
             ]}
 
@@ -5108,6 +5126,17 @@ class Panel(QMainWindow):
                 else:
                     self._stop_kinect()
                 return {"ok": True, "kinect": {"active": False}}
+            if action in ("up", "down", "tilt_up", "tilt_down"):
+                try:
+                    step = abs(int(req.get("value") or 5))
+                except (TypeError, ValueError):
+                    step = 5
+                if action in ("down", "tilt_down"):
+                    step = -step
+                self._nudge_tilt(step)
+                kin = getattr(self, "kinect_worker", None)
+                return {"ok": True, "tilt": self.tilt_slider.value(),
+                        "kinect_active": bool(kin and kin.running)}
             if action == "tilt":
                 try:
                     self.tilt_slider.setValue(int(req.get("value")))
