@@ -25,12 +25,12 @@ A clean technical 3x2 grid illustration showing five distinct camera devices: a 
 An abstract isometric 3D render of a compact metallic core: a small glowing rectangular module with a gear-and-film-frame motif, surrounded by orbiting icons of a camera sensor, a checklist/shield and a film strip, streams of tiny particles flowing through clean channels, sense of speed and reliability, deep blue steel body with teal and violet energy highlights and a touch of warm amber, floating on light background. 16:9 widescreen editorial tech illustration, clean light background (#f4f7fb), accent palette deep blue #1e40af, teal #0f766e, violet #6d28d9 and amber #b45309, soft studio lighting, modern isometric 3D render with crisp vector-like details, generous negative space, no text, no letters, no logos, no watermarks, high detail, consistent series style.
 
 ## 4. Kinect completo (RGB + IR + profundidad)
-**Archivo:** `04_kinect_completo.png`
+**Archivo:** `05_kinect_completo.jpeg`
 **Prompt:**
 A sleek 3D render of a three-lens sensor bar (motion sensor style) tilted on a small motorized base with subtle up/down motion arcs, and three floating translucent panels behind it: one natural color camera view, one monochrome infrared view, one glowing depth heatmap in blue-to-red gradient; visible tiny motor pivot and soft LED indicator, clean light studio background, blue/teal/violet/amber palette. 16:9 widescreen editorial tech illustration, clean light background (#f4f7fb), accent palette deep blue #1e40af, teal #0f766e, violet #6d28d9 and amber #b45309, soft studio lighting, modern isometric 3D render with crisp vector-like details, generous negative space, no text, no letters, no logos, no watermarks, high detail, consistent series style.
 
 ## 5. Grabación atómica y verificación
-**Archivo:** `05_grabacion_atomica.png`
+**Archivo:** `06_grabacion_atomica.jpeg`
 **Prompt:**
 A clean isometric illustration of a film frame passing through a transparent validation gate: a temporary file capsule on the left, a glowing check-shield in the middle, and a sealed MP4-like capsule with a bright checkmark on the right, floating film strip with a small clock/timestamp icon, subtle dual-film-layers motif, blue/teal/violet accents, light background, feeling of precision and reliability. 16:9 widescreen editorial tech illustration, clean light background (#f4f7fb), accent palette deep blue #1e40af, teal #0f766e, violet #6d28d9 and amber #b45309, soft studio lighting, modern isometric 3D render with crisp vector-like details, generous negative space, no text, no letters, no logos, no watermarks, high detail, consistent series style.
 
