@@ -113,4 +113,6 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          name: B.I.O.R. Cam ${{ github.ref_name }}
+          generate_release_notes: true
           files: dist/*.AppImage

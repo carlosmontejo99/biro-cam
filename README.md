@@ -1,25 +1,137 @@
-# B.I.O.R. Cam v2.12.1 — Control, Grabación y Escaneo UVC Acelerado en Linux
+# B.I.O.R. Cam v2.13.0 — Panel UVC multi-cámara con núcleo Rust y soporte completo Kinect
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21304061.svg)](https://doi.org/10.5281/zenodo.21304061)
 
-Aplicación profesional de control, grabación y escaneo inteligente para cámaras UVC en Linux, optimizada para la **EMEET SmartCam S600**, cámaras integradas RGB/IR de laptops (como ASUS ROG G16 / Bazzite) y placas ARM64 como la **Orange Pi 5 Max (RK3588)**.
+Aplicación profesional de control, grabación y escaneo para **múltiples cámaras**
+en Linux: webcams UVC (integradas RGB/IR de laptops, USB genéricas, EMEET
+SmartCam S600) y **Xbox 360 Kinect completo** (RGB, infrarrojo, profundidad,
+motor y LED). Diseñada para la **EMEET SmartCam S600** y optimizada para
+**Orange Pi 5 Max (RK3588, ARM64)** y equipos **x86_64** (Bazzite/Fedora,
+Ubuntu), con AppImage autónoma para ambas arquitecturas.
 
-Ofrece renderizado directo acelerado por hardware GPU (Vulkan/x11vk/NVIDIA), decodificación NPU en Rockchip (RKNN), soporte opcional para Xbox 360 Kinect y empaquetado autónomo en **AppImage**.
+Incluye un **núcleo de procesos en Rust** (`bior-cam-engine`) y **control total
+por CLI** (`bior-cam-ctl`) sobre la aplicación abierta.
 
 ---
 
-## 📸 Demostración Visual y Galería de Pruebas
+## 🚀 Novedades v2.13.0
 
-| Interfaz Principal de la Aplicación | Visor en Vivo y Panel de Control |
-|:----------------------------------:|:--------------------------------:|
+### Núcleo Rust: `bior-cam-engine`
+Nuevo binario Rust (~1 400 líneas, 10 tests unitarios, ~940 KB) que sustituye la
+orquestación crítica de procesos del panel Python (con *fallback* Python
+equivalente en cada punto):
+
+- `devices` — enumeración V4L2 por identidad (sysfs, driver, IDs USB, ruta
+  estable `by-id`/`by-path`, capacidad de captura).
+- `modes` — modos reales MJPG/YUYV/GREY con fps y etiquetas.
+- `controls` / `get` / `set` — rangos y ajuste V4L2 en vivo.
+- `mics` — fuentes PulseAudio/PipeWire (sin monitores).
+- `probe` / `validate` — ffprobe con `width/height`, códec, `pix_fmt`,
+  `--strict-pix` (`yuv420p/tv`) y `--require-audio`.
+- `convert` — MKV/WAV → MP4 atómico validado (H.264/H.265, `-color_range tv`,
+  `+faststart`, tags `avc1`/`hvc1` correctos, filtros `--vf`, audio AAC).
+- `record` — grabar → validar → publicar atómicamente (`*.procesando.mp4`).
+- `photo` — captura JPEG headless con autodetección de formato (`--format`).
+- `ctl` — cliente del socket de control del panel (alias `bior-cam-ctl`).
+- `doctor` — comprobación de dependencias del sistema.
+
+Repositorio del motor: <https://github.com/carlosmontejo99/bior-cam-engine>
+
+### Control CLI al 100 %: `bior-cam-ctl`
+El panel escucha en `$XDG_RUNTIME_DIR/bior-cam-ctl-<uid>.sock` (JSON por línea,
+0600) y expone **todas** sus funciones:
+
+```bash
+bior-cam-ctl status | devices | modes | controls | get <c> | set <c>=<v>[,...]
+bior-cam-ctl device <índice|texto> | resolution <índice|etiqueta>
+bior-cam-ctl photo | record start|stop|status
+bior-cam-ctl zoom <0..100> | effect <i|nombre> | mirror on|off | grid <i>
+bior-cam-ctl timestamp on|off | bitrate <mbps> | mic <i|nombre|none>
+bior-cam-ctl codec <libx264|libx265|...> | duration <i|texto> | photo_quality <i|texto>
+bior-cam-ctl timer <i|texto> | preset lowlight|reset | fullscreen on|off|toggle
+bior-cam-ctl open photos|videos | settings save | quit
+bior-cam-ctl scan <qr|doc> start|stop|capture|save|discard|copy|open-url|save-qr|result
+bior-cam-ctl security on|off|status|sens <n>|cooldown <s>
+bior-cam-ctl kinect status|on|off|tilt <deg>|up [deg]|down [deg]
+bior-cam-ctl kinect led <0..6|nombre> | view <rgb|ir|depth|split|pip>
+bior-cam-ctl kinect tracking on|off | snapshot [ruta]
+```
+
+### Kinect Xbox 360 completo
+- **`libfreenect 0.7.5` + bindings Python** compilados dentro del entorno y
+  bundleados en la AppImage (`packaging/build_libfreenect.sh`, también en CI
+  x86_64/aarch64).
+- Vistas **RGB, Infrarrojo, Profundidad, Dividido (Split) y Miniatura (PiP)**;
+  la vista IR/profundidad funciona en oscuridad (emisor IR activo).
+- **Motor de inclinación −27°…+27°** con botones **▲ Subir / ▼ Bajar** (±5°)
+  y slider, **exclusivos de Kinect**: todo el bloque Kinect solo se muestra
+  con `Dispositivo = 🛡️ Xbox 360 Kinect`.
+- LED frontal, tracking corporal (NPU/GPU), foto y grabación Kinect.
+- Regla udev incluida: `bash packaging/install_kinect_udev.sh` (045e:02ad,
+  045e:02ae, 045e:02b0 → 0666).
+
+### Compatibilidad multi-cámara (cambiables en caliente desde el panel o CLI)
+Probado en hardware real con cambio de cámara y resolución, foto y vídeo H.265:
+
+| Cámara | ID USB | Nodo / ruta | Modos reales |
+|---|---|---|---|
+| **EMEET SmartCam S600** | `328f:00ad` | `/dev/video5` (by-id EMEET S600) | 4K30, 1440p30, 1080p60, 1280×960@30, 720p60, 576p60, 800×600@30, 480p30, 360p60 |
+| **Integrada FHD (Shinetech)** | `3277:0051` | `/dev/video1` | 1080p30, 720p30, 600p30, 480p30, 288p30, 240p30, 144p30, 120p30 |
+| **Integrada IR** | `3277:0051` | `/dev/video3` | gray 640×360@15 |
+| **Genérica HD UVC** | `349c:3307` | `/dev/video6` | 720p15, 800×480@20, 640×480@25, 320p25 |
+| **Xbox 360 Kinect** | `045e:02ae` | libfreenect (RGB/IR/depth) | RGB 640×480, IR, profundidad, split/PiP |
+| OBS Virtual Camera | — | `/dev/video0` | no capturable (se ignora) |
+
+Cualquier webcam UVC Linux con MJPG/YUYV/GREY es compatible: el motor
+autodetecta formato y modos; los nodos no capturables o redundantes (p. ej. el
+nodo `y10b` de gspca del Kinect) se filtran automáticamente. Las rutas
+estables `by-id`/`by-path` evitan depender de la numeración `/dev/videoN`.
+
+### Correcciones de bugs y robustez
+- **Arranque:** lanzador del menú apuntaba a un AppImage inexistente; se
+  reconstruye y se instala con `packaging/install_desktop.sh` + `~/.local/bin/biro-cam`.
+- **Logging:** log rotativo en `~/.local/share/bior-cam/bior-cam.log` +
+  excepthook global (antes errores silenciosos con `except: pass`).
+- **Rango de color:** MJPEG full-range salía `yuvj420p` → `-color_range tv`
+  en engine y fallback; todo MP4 sale `yuv420p/tv` universal.
+- **Kinect:** vista Split fallaba por alturas distintas RGB 488 vs depth 480
+  (ahora se igualan); fuga de mpv (~290 MB) al cerrar corregida con sesión
+  propia + `killpg`; cierre durante conversión ya no deja MKV huérfanos.
+- **mpv flatpak:** el wrapper `flatpak run` dejaba de responder al IPC al
+  reproducir (ao/pipewire) → el panel usa el `bin/mpv` real por `bwrap` manual
+  con el runtime real de la metadata (26.08) y la extensión GL NVIDIA del
+  driver instalado.
+- **Timestamp:** mpv flatpak no incluye `drawtext`; se detecta y se estampa en
+  fotos con OpenCV (en vídeo lo hace ffmpeg al convertir) sin tumbar mpv.
+- **Resoluciones:** guardas en `_verify_resolution` y reset de estado al
+  cambiar de cámara; EMEET cambia realmente 4K/1080p60/720p60/480p30.
+- **H.265 (`libx265`):** tag `hvc1` correcto (antes `avc1` → fallaba el MP4 y
+  caía al reintento H.264 sin filtros).
+- **Grabación:** eliminados `--framedrop=vo --video-sync=display-desync
+  --video-latency-hacks` (dejaban MKV vacío de forma intermitente con
+  `vo=gpu`+`--wid`); la cámara IR (`gray`) usa `--vo=x11` (software, ligero a
+  640×360@15) porque con `vo=gpu`/`gpu-next` el `stream-record` de mpv 0.42
+  escribía MKV vacío.
+- **EMEET:** el engine autodetecta `input_format` (MJPG > YUYV > GREY);
+  sin `-input_format mjpeg` ffmpeg negociaba YUYV y la EMEET caía a 640×480.
+- **Ajustes/empaquetado:** `build/` y `dist/` excluidos de Syncthing; poda de
+  compiladores del bundle (586→353 MB local, ~194/172 MB en CI); doble copia
+  del proyecto en cuarentena; guía de entorno de desarrollo corregida.
+
+---
+
+## 📸 Demostración Visual
+
+| Interfaz Principal | Visor en Vivo y Panel de Control |
+|:------------------:|:--------------------------------:|
 | ![B.I.O.R. Cam Interface 1](docs/assets/biro_cam_app_preview_1.jpg) | ![B.I.O.R. Cam Interface 2](docs/assets/biro_cam_app_preview_2.jpg) |
 
 | Captura de Alta Definición | Detección y Prueba de Cámara |
-|:-------------------------:|:----------------------------:|
+|:--------------------------:|:----------------------------:|
 | ![Captura Feature 1](docs/assets/biro_cam_feature_shot1.jpg) | ![Captura Feature 2](docs/assets/biro_cam_feature_shot2.jpg) |
 
 | Evaluación de Renderizado Nítido | Prueba de Enfoque y Exposición |
-|:-------------------------------:|:------------------------------:|
+|:--------------------------------:|:------------------------------:|
 | ![Captura Feature 3](docs/assets/biro_cam_feature_shot3.jpg) | ![Captura Feature 4](docs/assets/biro_cam_feature_shot4.jpg) |
 
 | Muestra de Fotografía Capturada |
@@ -28,70 +140,56 @@ Ofrece renderizado directo acelerado por hardware GPU (Vulkan/x11vk/NVIDIA), dec
 
 ---
 
-## 🚀 Novedades de la Versión v2.12.1
-
-- **⚡ Modo QR a 60 FPS Estilo Nativo (GPU Vulkan):**
-  - El visor de cámara nativo `mpv` se mantiene **100% activo en hardware GPU a 60 FPS**, omitiendo lienzos de software CPU que causaban tirones.
-  - Priorización del motor `pyzbar` que decodifica códigos QR en **menos de 3 milisegundos**.
-  - Eliminación de cuadros flotantes oscuros molestos; la información aparece en la tarjeta lateral (**✓ Código QR**, **Copiar**, **Abrir URL**, **Guardar QR**) con notificaciones limpias.
-  - Pausa automática de capturas tras la detección para evitar saturar la tubería GPU.
-
-- **📄 Escáner de Documentos Fidedigno (Color Natural Real):**
-  - Configurado predeterminadamente en modo **«🎨 Color natural (Fidedigno)»**, conservando el 100% de los colores y detalles originales capturados por el sensor sin blanquear las imágenes.
-  - Botón **«📸 Capturar página»** siempre disponible y habilitado. Si la escena no tiene 4 esquinas marcadas, captura automáticamente la escena completa en alta definición.
-  - Mantiene la vista en vivo GPU fluida a 60 FPS sin degradar la resolución.
-
-- **🎞️ Compatibilidad Universal MP4 (YUV 4:2:0):**
-  - Inclusión obligatoria de `-pix_fmt yuv420p` y tag `avc1`/`hvc1` en la codificación H.264/H.265.
-  - Garantiza reproducción perfecta en **100% de los reproductores** (GNOME Videos, VLC, celulares Android/iOS, navegadores web y smart TVs).
-
-- **🔍 Arranque Fiable en Máxima Resolución (1080p / 4K):**
-  - Forzado del primer modo nativo de máxima resolución disponible al iniciar.
-  - Verificación activa de stream (`_verify_startup_video`) a los 2.5s con autorrecuperación en 3 reintentos para cámaras USB lentas en inicializar (como la EMEET S600).
-
-- **📂 Gestión Automatizada de Carpetas:**
-  - Los botones **🖼 Fotos** y **🎬 Vídeos** aseguran la creación automática de las carpetas de destino (`~/Imágenes/Camera/` y `~/Vídeos/Camera/`) antes de abrir el explorador de archivos.
-
----
-
 ## 🏗️ Arquitectura del Sistema
 
 ```mermaid
 graph TD
-    subgraph Frontend ["GUI & Interfaz de Usuario (PySide6 / Qt6)"]
-        UI["Panel Principal de Control"]
-        Preview["Visor Nativo Hardware mpv (X11 / Vulkan x11vk / NVIDIA)"]
-        Controls["Ajustes V4L2 en Vivo (Brillo, Foco, Exposición, Zoom)"]
+    subgraph Frontend["GUI y CLI"]
+        UI["Panel PySide6 / Qt6"]
+        CLI["bior-cam-ctl (Rust) → socket JSON"]
+        Preview["Visor mpv embebido (--wid, bwrap manual)"]
+        Controls["Ajustes V4L2 en vivo"]
     end
 
-    subgraph Hardware ["Dispositivos de Entrada UVC"]
-        UVC["Cámara USB (EMEET S600 / Laptop RGB / IR / Kinect)"]
-        V4L2["Kernel Linux Driver V4L2 (/dev/video*)"]
+    subgraph Rust["bior-cam-engine (Rust, 10 tests)"]
+        DEV["devices / modes / controls"]
+        MED["probe / validate / convert"]
+        REC["record atómico validado / photo"]
+        CTL["ctl (cliente socket)"]
     end
 
-    subgraph ScanEngine ["Motor de Procesamiento & Escaneo"]
-        ZBAR["pyzbar + libzbar (Lectura QR <3ms)"]
-        CV2["OpenCV (Enderezado & Transformación Perspectiva)"]
-        Enhance["Filtro de Color Natural Fidedigno"]
+    subgraph Hardware["Entradas"]
+        UVC["Webcams UVC: EMEET S600, integrada FHD/IR, genérica"]
+        KIN["Xbox 360 Kinect (libfreenect 0.7.5 + udev)"]
+        V4L2["Kernel V4L2 / USB"]
     end
 
-    subgraph Backend ["Motor de Grabación & Medios"]
-        Pulse["PulseAudio / PipeWire (Audio Micrófono)"]
-        FFmpeg["Pipeline FFmpeg (H.264/H.265 y AAC 48kHz)"]
-        MediaVal["Validación Atómica FFprobe (-pix_fmt yuv420p)"]
+    subgraph ScanEngine["Procesamiento"]
+        ZBAR["pyzbar + OpenCV (QR, documentos, seguridad)"]
+        FFMPEG["FFmpeg (H.264/H.265, AAC, yuv420p/tv)"]
     end
 
+    UI --> Preview
+    UI --> Controls --> V4L2
+    CLI --> CLI_SOCK["Socket $XDG_RUNTIME_DIR/bior-cam-ctl-uid.sock"] --> UI
     UVC --> V4L2
-    V4L2 --> Preview
-    V4L2 --> Controls
-    Preview --> ScanEngine
-    ScanEngine --> ZBAR
-    ScanEngine --> CV2
-    CV2 --> Enhance
-    Pulse --> FFmpeg
-    V4L2 --> FFmpeg
-    FFmpeg --> MediaVal
+    UVC --> Preview
+    KIN --> libfreenect
+    UI --> DEV --> V4L2
+    UI --> MED --> FFMPEG
+    UI --> REC --> FFMPEG
+    Preview --> ZBAR
+    UI --> KIN
 ```
+
+- **GUI:** PySide6/Qt6 + mpv embebido (render por GPU en X11/XWayland; sin
+  decodificación hardware para evitar el bug RGA >4 GB del RK3588) + OpenCV
+  (QR, escáner de documentos, modo seguridad, filtros NPU/CPU) + Kinect vía
+  libfreenect.
+- **Núcleo de procesos:** `bior-cam-engine` (Rust) — el panel delega en él y
+  cae a la implementación Python si no está disponible.
+- **Control:** servidor JSON `ControlServer` en el panel + cliente Rust
+  `bior-cam-ctl`.
 
 ---
 
@@ -103,116 +201,83 @@ graph TD
   ```bash
   bash packaging/install_desktop.sh
   ```
-- **Control total por CLI (app abierta):** el panel escucha en un socket
-  (`$XDG_RUNTIME_DIR/bior-cam-ctl-<uid>.sock`, 0600) y `bior-cam-ctl` (alias
-  de `bior-cam-engine ctl`) maneja el 100% de funciones: estado, dispositivos,
-  resolución, controles V4L2, foto, grabación, zoom, efectos, espejo,
-  encuadre, bitrate, micro, códec, duración, presets, pantalla completa,
-  escáner QR/documentos, modo seguridad, Kinect (encender/apagar, inclinación,
-  LED, vista RGB/IR/profundidad/split/PiP, tracking, snapshot) y `quit`.
-  ```bash
-  bior-cam-ctl status            # estado completo en JSON
-  bior-cam-ctl photo             # foto síncrona → ruta guardada
-  bior-cam-ctl record start      # / stop
-  bior-cam-ctl scan qr start     # / scan doc start / scan qr result
-  bior-cam-ctl kinect on         # tilt 10 · up 5 · down 5 · led verde · view ir · snapshot
-  bior-cam-ctl set "brightness=-10,contrast=55"
-  ```
-- **Kinect (Xbox 360) completo:** libfreenect + bindings Python compilados
-  dentro del entorno (`packaging/build_libfreenect.sh`) y bundleados en la
-  AppImage; RGB, IR, profundidad, motor (tilt) y LED. Una sola vez hay que
-  instalar la regla udev (requiere `sudo`/contraseña):
+- **Kinect (una vez, requiere sudo):**
   ```bash
   bash packaging/install_kinect_udev.sh
   ```
-- **Entorno de Desarrollo Python:**
+- **Lanzador local:** `~/.local/bin/biro-cam` (usa AppImage si existe; si no,
+  la fuente con el entorno conda `biro-cam-build-x86`).
+- **Entorno de Desarrollo Python** (NO usar el `python3` del sistema en Bazzite):
   ```bash
-  biro-cam            # lanzador local (~/.local/bin/biro-cam): AppImage si existe; si no, fuente + env conda
-  # equivalente manual (NO usar el python3 del sistema: en Bazzite no tiene PySide6/cv2):
   ~/miniforge3/envs/biro-cam-build-x86/bin/python camara_s600.py
   ```
+- **Reconstruir libfreenect en el entorno:**
+  ```bash
+  CONDA_PREFIX=~/miniforge3/envs/biro-cam-build-x86 bash packaging/build_libfreenect.sh
+  ```
+- **Reconstruir AppImage:**
+  ```bash
+  ENV_NAME=biro-cam-build-x86 bash packaging/build_appimage.sh
+  ```
+  El CI (`.github/workflows/build.yml`) compila `bior-cam-engine` y
+  `libfreenect` para x86_64 y aarch64 y los bundlea en ambas AppImages.
 
----
+### Motor Rust (compilación limpia en Bazzite)
 
-## ✨ Características Principales
-
-- **Visor en Vivo Hardware:** Renderizado empotrado con `mpv` mediante socket IPC (`/tmp/mpv-biro-cam.sock`).
-- **6 Guías de Encuadre:** Tercios, Proporción áurea, Espiral (Fibonacci), Cruz centrada, Diagonales.
-- **Grabación Acelerada:** Bitrate configurable (1–50 Mbps), duración límite, códecs H.264/H.265.
-- **Validación Atómica MP4:** Grabación temporal en MKV + WAV, validada con `ffprobe` antes de publicar.
-- **Modo Seguridad:** Detección de movimiento por OpenCV, grabación automática y overlay HUD profesional.
-- **Inferencia NPU (RK3588):** Detección de personas con YOLOv5 en NPU Rockchip (~43 ms) con fallback CPU.
-- **Soporte Kinect Xbox 360:** Modos RGB, IR, profundidad, inclinación y LED.
-- **Atajos de Teclado:**
-  - `Espacio` / `S`: Tomar Foto
-  - `R`: Iniciar / Detener Grabación
-  - `Q`: Activar / Desactivar Modo QR
-  - `E`: Activar / Desactivar Escáner de Documentos
-  - `C`: Capturar Página
-  - `G`: Abrir Carpeta de Fotos
-  - `V`: Abrir Carpeta de Vídeos
-  - `F11`: Pantalla Completa
-  - `Esc`: Salir de modos especiales
-
----
-
-## 📦 Empaquetado AppImage
-
-Construcción del binario autónomo para Linux:
 ```bash
-ENV_NAME=biro-cam-build-x86 REUSE_APPDIR=1 bash packaging/build_appimage.sh
+cd ~/Proyectos/bior-cam-engine
+env -i HOME="$HOME" PATH="$HOME/.cargo/bin:/usr/bin:/bin" \
+  CARGO_HOME="$HOME/.cargo" RUSTUP_HOME="$HOME/.rustup" LANG=C.UTF-8 \
+  cargo build --release --locked
 ```
 
-El script detecta la arquitectura (`x86_64` o `aarch64`), bundlea Qt6, PySide6, OpenCV, `libzbar` y genera la AppImage lista para distribuir.
-
 ---
 
-## 🎯 Estructura de Guardado de Archivos
+## ✨ Características
 
-| Tipo de Contenido | Carpeta de Destino |
-|:-----------------|:-------------------|
-| **Fotos Normales** | `~/Imágenes/Camera/` |
-| **Escaneos de Documentos** | `~/Imágenes/Camera/Escaner/` |
-| **Fotografías de Códigos QR** | `~/Imágenes/Camera/QR/` |
-| **Vídeos Grabados (MP4)** | `~/Vídeos/Camera/` |
+- **Multi-cámara:** selector de dispositivo; detección automática de modos,
+  rutas estables y controles V4L2; perfiles por cámara en QSettings.
+- **Kinect completo:** RGB/IR/profundidad/split/PiP, motor ±27° (botones
+  ▲/▼ exclusivos de Kinect + slider), LED, tracking, foto y grabación.
+- **Visor en vivo:** mpv embebido por GPU (x11vk/x11egl) o x11 para IR.
+- **Grabación acelerada:** H.264/H.265 (RKMPP en RK3588, libx264/libx265 en
+  PC), bitrate 1–50 Mbps, duración límite, audio AAC 48 kHz, validación
+  atómica con `ffprobe` y `yuv420p/tv` universal.
+- **Escáner QR y documentos:** pyzbar/OpenCV, enderezado, color natural/B&N.
+- **Modo Seguridad:** detección de movimiento y personas (NPU/CPU).
+- **6 guías de encuadre**, efectos, espejo, zoom digital horneado, timestamp,
+  presets poca luz/reset.
+- **CLI 100 %** (`bior-cam-ctl`) y modo headless (`bior-cam-engine`).
+- **Atajos:** `Espacio`/`S` foto · `R` grabar · `Q` QR · `E` escáner ·
+  `C` capturar página · `G` fotos · `V` vídeos · `F11` pantalla completa ·
+  `Esc` salir de modos.
 
----
+## 📁 Estructura de Guardado
+
+| Contenido | Carpeta |
+|---|---|
+| Fotos | `~/Imágenes/Camera/` |
+| Escaneos | `~/Imágenes/Camera/Escaner/` |
+| QR | `~/Imágenes/Camera/QR/` |
+| Vídeos MP4 | `~/Vídeos/Camera/` |
+| Seguridad | `~/Vídeos/Camera/Seguridad/` |
+| Ajustes | `~/.config/BIOR/BiroCam.conf` |
+| Log | `~/.local/share/bior-cam/bior-cam.log` |
 
 ## 🧠 Justificación Técnica
 
-Las aplicaciones predeterminadas en Linux (como **Cheese** o **GNOME Snapshot**) suelen fallar o congelarse al usar webcams 4K de alta velocidad (como la EMEET S600) en placas ARM64 como la **Orange Pi 5 Max (RK3588)** debido a dos factores:
+Las apps genéricas de Linux (Cheese, GNOME Snapshot) fallan con webcams 4K
+(EMEET S600) en RK3588 porque: (1) piden YUYV y saturan el bus USB (la EMEET
+requiere MJPEG); y (2) al usar GStreamer `rockchipmpp`, el motor RGA tiene MMU
+de 32 bits y corrompe memoria en equipos con >4 GB, provocando *kernel panic*.
+**B.I.O.R. Cam** fuerza MJPEG, decodifica en software por mpv (`--hwdec=no`),
+controla la cámara por `v4l2-ctl` y reserva el codificador hardware
+(`h264_rkmpp`/`hevc_rkmpp`) solo para la compresión final.
 
-1. **Saturación del bus USB por formato YUV:** Cheese y Snapshot intentan solicitar transmisiones de vídeo sin comprimir en formato **YUYV (YUV 4:2:2)**. A resoluciones altas como 1080p a 60 fps o 4K a 30 fps, el flujo raw excede el ancho de banda físico del bus USB. La cámara requiere la transmisión comprimida **MJPEG**.
-2. **Cuelgues del Kernel (Bug de RGA >4GB):** Al intentar decodificar por hardware mediante GStreamer (`rockchipmpp`), se delega el procesamiento al motor RGA de Rockchip. Dado que el RGA posee una MMU de 32 bits limitada a 4 GB, en sistemas con 16 GB de RAM el mapeo de memoria se corrompe, provocando un *kernel panic*.
+## 📋 Bitácora
 
-**B.I.O.R. Cam** resuelve esto de forma idónea:
-- Fuerza el flujo comprimido **MJPEG** de alta velocidad.
-- Delega la visualización en vivo a **mpv** mediante decodificación por software (`--hwdec=no`), eludiendo por completo el motor RGA del RK3588 y garantizando estabilidad absoluta en el kernel.
-- Controla los parámetros de hardware directamente vía `v4l2-ctl`.
-- Reserva el codificador físico (`h264_rkmpp` / `hevc_rkmpp` o `libx264`) exclusivamente para la compresión final en segundo plano.
-
----
-
-## 📋 Bitácora Técnica de Desafíos, Soluciones Aplicadas y Auditoría
-
-### 1. 🛑 Dificultades Técnicas Encontradas (en Orden)
-1. **Saturación del Visor por Capturas IPC Continuas (Modo QR):** Al solicitar `screenshot-to-file` por socket IPC a 10 FPS, la tubería GPU Vulkan de `mpv` se congelaba y dejaba el visor en pantalla negra.
-2. **Lentitud de Renderizado por Software en Interfaz CPU:** Reemplazar el visor hardware GPU por un `QLabel` con `QImage` a 10 FPS provocaba tirones severos en la interfaz.
-3. **Escaneos de Documentos Blanqueados (Washed-out):** El filtro `adaptiveThreshold` con resta fija `C=15` convertía páginas blancas y pantallas de teléfonos en bloques blancos limpios (255) perdiendo la imagen real.
-4. **Incompatibilidad de Vídeos MP4 en Reproductores del Sistema:** La transmisión MJPEG 4:2:2 de la cámara se guardaba como H.264 High 4:2:2 (`yuvj422p`), formato no soportado por la mayoría de reproductores estándar (GNOME Videos/Totem/Celulares).
-5. **Arranque Inicial en Negro con Cámaras USB Lentas (EMEET S600):** Al encender la app con cámaras USB lentas, `mpv` iniciaba antes de que el sensor entregara fotogramas válidos (`dw=0, dh=0`).
-6. **Bloqueo del Gestor de Archivos desde AppImage («🖼 Fotos»):** Las variables de entorno Qt y Python de la AppImage contaminaban a `xdg-open` / `nautilus`, provocando cierres silenciosos del explorador de archivos.
-
-### 2. ✅ Soluciones Definitivas Aplicadas («Si o Sí»)
-1. **Motor QR Acelerado con pyzbar y Pausa de Capturas:** Uso de `pyzbar` (<3 ms) sobre el visor GPU nativo a 60 FPS. Tras la detección, se pausan las capturas IPC para evitar saturar la memoria GPU.
-2. **Visor GPU NATIVO sin Lienzos de Software:** El visor `mpv` se mantiene 100% activo a 60 FPS en modos QR y Escáner sin banners flotantes oscuros.
-3. **Escáner Fidedigno en Color Natural Real:** Selector predeterminado en `«🎨 Color natural (Fidedigno)»` sin umbralización destructiva. Botón de captura siempre activo con fallback a imagen completa.
-4. **Codificación MP4 Universal YUV 4:2:0 (`-pix_fmt yuv420p`):** Conversión explícita a `yuv420p` con etiquetas `avc1`/`hvc1` y cabeceras `+faststart` compatibles con el 100% de los reproductores.
-5. **Verificación Activa de Vídeo en Arranque (`_verify_startup_video`):** Verificación automática a los 2.5s con autorrecuperación en 3 reintentos si el stream inicial no entrega fotogramas.
-6. **Lanzador Multigestor Purgado (`_open_folder_native`):** Purgado total de variables `QT_*`, `PYTHON*` y `LD_*` de la AppImage y prueba secuencial `nautilus` -> `dolphin` -> `pcmanfm` -> `thunar` -> `xdg-open`.
-
-### 3. 🛡️ Precauciones y Lista para Auditoría Futura
-- [ ] **Prueba de Desconexión Caliente (Hot-Unplug):** Validar que la desconexión física de la cámara USB durante una grabación activa finalice el contenedor MP4 de forma atómica sin corromper el almacenamiento.
-- [ ] **Verificación Prevencional de Almacenamiento:** Implementar un umbral de seguridad que prevenga iniciar grabaciones de 60 minutos si la partición de destino tiene menos de 500 MB libres.
-- [ ] **Auditoría de Permisos V4L2 en Sistemas Inmutables:** Verificar la compatibilidad continua de las reglas udev bajo entornos atómicos como Linux Bazzite, Silverblue y SteamOS.
-
+Las incidencias y soluciones históricas (v2.2–v2.12.1: colapso RGA, visor
+incrustado, audio, guardado atómico, escáner, QR, zoom real, cambio de
+resolución fiable) se conservan en `_INDICE.md` y en el historial de git.
+La v2.13.0 añade lo descrito arriba; el detalle técnico de cada corrección
+está en [`CHANGELOG.md`](CHANGELOG.md).

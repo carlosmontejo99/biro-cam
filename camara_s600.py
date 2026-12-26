@@ -99,7 +99,7 @@ def check_kinect_connected():
 
 # ----------------------------------------------------------------------------- Config
 APP_DIR   = os.path.dirname(os.path.abspath(__file__))
-VERSION   = "v2.12.1"
+VERSION   = "v2.13.0"
 LOG = logging.getLogger("bior-cam")
 
 

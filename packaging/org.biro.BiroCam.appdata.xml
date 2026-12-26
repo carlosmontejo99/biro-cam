@@ -4,10 +4,13 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>B.I.O.R. Cam</name>
-  <summary>Control panel and recorder for USB webcams on Linux</summary>
+  <summary>Multi-camera control panel, recorder and scanning suite for USB webcams and Xbox 360 Kinect on Linux</summary>
   <description>
     <p>
-      B.I.O.R. Cam is a lightweight control panel and video recorder designed for USB webcams (optimized for EMEET SmartCam S600) on Orange Pi 5 Max (RK3588) and x86_64 Linux computers.
+      B.I.O.R. Cam is a lightweight control panel, video recorder and scanning suite for multiple cameras on Linux (plug and play UVC webcams — integrated FHD, infrared, generic USB and EMEET SmartCam S600 — plus full Xbox 360 Kinect RGB/IR/depth support through libfreenect) on Orange Pi 5 Max (RK3588) and x86_64 computers.
+    </p>
+    <p>
+      Its Rust process core (bior-cam-engine) handles device enumeration, V4L2 modes and controls, audio sources, ffprobe validation, recording/conversion and a full CLI (bior-cam-ctl) to control the running app over a JSON socket, with Python fallback for every operation.
     </p>
     <p>
       Standard Linux camera apps (like Cheese or GNOME Snapshot) often fail to capture high-resolution streams from webcams because they attempt to request uncompressed YUV raw streams, which saturate the USB bandwidth, or because their hardware-accelerated GStreamer pipelines trigger the Rockchip RK3588 RGA MMU bug on systems with more than 4GB of RAM, crashing the kernel.
@@ -28,6 +31,11 @@
     <binary>Biro-Cam-x86_64.AppImage</binary>
   </provides>
   <releases>
+    <release version="2.13.0" date="2026-12-25">
+      <description>
+        <p>Multi-camera support (EMEET S600 4K/1440p/1080p60/720p60, integrated FHD and IR, generic UVC and full Xbox 360 Kinect), Rust process core (bior-cam-engine) with 100% CLI control (bior-cam-ctl), Kinect libfreenect bundled with motor tilt buttons exclusive to Kinect, atomic validated recording/conversion, and multiple bug fixes (H.265 hvc1, timestamp on mpv without drawtext, IR/track recording, mpv cleanup, KEEP resolutions, color range).</p>
+      </description>
+    </release>
     <release version="2.11.0" date="2026-08-13">
       <description>
         <p>Adds a live QR code mode (detect, copy, open URL, save crop) and a document scanner (page framing, perspective correction, clean B/W or natural color output), both powered by mpv-internal captures so the UVC device is never reopened.</p>
