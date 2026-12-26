@@ -300,3 +300,19 @@ _Última actualización: 2026-08-13 — B.I.O.R. Cam v2.11.0_
   queda libre. Consumo medido en 1080p30 (laptop): panel Python ~180 MB RSS
   + mpv ~290 MB RSS (decodificación software `--hwdec=no`); engine Rust
   one-shot ~5 MB RSS y 5–80 ms (`validate` incluye ffprobe ~80 MB).
+- **Matriz de pruebas reales 2026-12-25 (4 cámaras):**
+  - Engine headless: 14/14 OK — integrada 1080p/480p, IR 640×360@15,
+    Kinect gspca 1280×1024→sale 640×480, genérica 720p15/480p25; fotos y
+    MP4 `yuv420p/tv` validados.
+  - GUI por CLI (cambio de cámara y resolución, foto y vídeo): integrada
+    1080p/480p, genérica 720p15/480p25, IR 360p15 y Kinect libfreenect RGB
+    pasan foto + vídeo; Kinect requiere ~2–4 s de espera tras el cambio.
+    Registros: 0 WARNING/ERROR en la pasada final; `journalctl -k` sin errores
+    `uvcvideo`/USB (solo `gspca_kinect: Invalid magic` benigno del nodo gspca).
+  - **Bugs corregidos durante la matriz:** (a) mpv flatpak 0.42 (`flatpak run`)
+    dejaba de responder al IPC al reproducir (ao/pipewire) → `_mpv_candidates`
+    lanza `bin/mpv` del flatpak por `bwrap` manual usando el runtime real de
+    la metadata (26.08) y la extensión GL NVIDIA del driver (620.85.02);
+    (b) `ctl resolution` con el mismo índice recargaba el stream e IR moría →
+    no-op; (c) nodo V4L2 `gspca` del Kinect (y10b) oculto de la lista (Kinect
+    va por libfreenect); (d) ffmpeg del engine con `-nostdin`.
