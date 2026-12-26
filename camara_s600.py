@@ -306,6 +306,24 @@ def mpv_base_cmd():
     return _MPV_BASE_CACHE
 
 
+_MPV_DRAWTEXT_CACHE = None
+
+
+def mpv_supports_drawtext():
+    """¿El mpv elegido trae el filtro lavfi drawtext? El flatpak 0.42 no lo
+    incluye; aplicar un vf con drawtext lo hace salir ('No such filter')."""
+    global _MPV_DRAWTEXT_CACHE
+    if _MPV_DRAWTEXT_CACHE is None:
+        try:
+            out = subprocess.run(mpv_base_cmd() + ["--vf=help"], capture_output=True,
+                                 text=True, timeout=8, env=clean_env()).stdout
+            _MPV_DRAWTEXT_CACHE = "drawtext" in out
+        except Exception:
+            _MPV_DRAWTEXT_CACHE = False
+        LOG.info("mpv drawtext disponible: %s", _MPV_DRAWTEXT_CACHE)
+    return _MPV_DRAWTEXT_CACHE
+
+
 def mpv_gpu_context():
     """Elige el contexto GPU del mpv seleccionado.
 
@@ -2337,6 +2355,7 @@ class Panel(QMainWindow):
         global DEV, CAM_URL, RESOLUTIONS, CAM_INPUT_FORMAT
         # Cambio manual de cámara: cancela la verificación de arranque en curso.
         self._startup_attempt = -1
+        self._res_change_busy = False
         if self.scan_active:
             self._exit_scan_mode()
         dev_type = self.dev_combo.currentData()
@@ -2848,7 +2867,7 @@ class Panel(QMainWindow):
             parts.append("hflip")
         if self.effect:
             parts.append(self.effect)
-        if self.ts_checkbox.isChecked():
+        if self.ts_checkbox.isChecked() and mpv_supports_drawtext():
             parts.append("drawtext=text='%{localtime}':fontsize=48:fontcolor=white:x=w-tw-10:y=15:box=1:boxcolor=black@0.5")
         if with_grid and self.grid:
             parts.append(self._grid_filters(self.grid))
@@ -3507,11 +3526,40 @@ class Panel(QMainWindow):
         else:
             mpv_ipc(["screenshot-to-file", photo_path, "video"])
             self._flash(f"📷 Foto guardada: {os.path.basename(photo_path)}")
+            QTimer.singleShot(350, lambda p=photo_path: self._stamp_photo_file(p))
 
     def _snap_and_restore(self, photo_path):
         mpv_ipc(["screenshot-to-file", photo_path, "video"])
         self._flash(f"📷 Foto guardada: {os.path.basename(photo_path)}")
+        QTimer.singleShot(350, lambda p=photo_path: self._stamp_photo_file(p))
         QTimer.singleShot(60, self._apply_vf)   # restaurar la rejilla
+
+    def _stamp_photo_file(self, path, tries=8):
+        """Estampa fecha/hora en la foto si mpv no tiene drawtext (el vídeo ya
+        lo estampa ffmpeg al convertir). Reintenta mientras aparece el archivo."""
+        if not (self.ts_checkbox.isChecked() and not mpv_supports_drawtext()):
+            return
+        if not (os.path.exists(path) and os.path.getsize(path) > 0):
+            if tries > 0:
+                QTimer.singleShot(150, lambda: self._stamp_photo_file(path, tries - 1))
+            return
+        try:
+            img = cv2.imread(path)
+            if img is None:
+                return
+            txt = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            h, w = img.shape[:2]
+            scale = max(0.6, w / 1400.0)
+            thick = max(1, int(scale * 2))
+            (tw, th), _ = cv2.getTextSize(txt, cv2.FONT_HERSHEY_SIMPLEX, scale, thick)
+            org = (max(10, w - tw - 14), h - 14)
+            cv2.rectangle(img, (org[0] - 8, org[1] - th - 8),
+                          (org[0] + tw + 8, org[1] + 8), (0, 0, 0), -1)
+            cv2.putText(img, txt, org, cv2.FONT_HERSHEY_SIMPLEX, scale,
+                        (255, 255, 255), thick, cv2.LINE_AA)
+            cv2.imwrite(path, img, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        except Exception:
+            LOG.debug("no se pudo estampar timestamp en %s", path, exc_info=True)
 
     def toggle_record(self):
         if self.dev_combo.currentData() == "kinect":
@@ -3863,6 +3911,11 @@ class Panel(QMainWindow):
         QTimer.singleShot(1500, lambda i=idx: self._verify_resolution(i, 0))
 
     def _verify_resolution(self, idx, attempt):
+        if (idx < 0 or idx >= len(RESOLUTIONS)
+                or idx != self.res_combo.currentIndex()):
+            # Timer obsoleto: la cámara o la resolución cambiaron mientras tanto.
+            self._res_change_busy = False
+            return
         w, h, fps, label = RESOLUTIONS[idx]
         data = self._video_params()
         dw, dh = data.get("dw", 0), data.get("dh", 0)
@@ -4803,6 +4856,23 @@ class Panel(QMainWindow):
             self._apply_vf()
         if not (os.path.exists(path) and os.path.getsize(path) > 0):
             return {"ok": False, "error": f"mpv no generó la foto: {reply.get('error')}"}
+        if self.ts_checkbox.isChecked() and not mpv_supports_drawtext():
+            try:
+                img = cv2.imread(path)
+                if img is not None:
+                    txt = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    h, w = img.shape[:2]
+                    scale = max(0.6, w / 1400.0)
+                    thick = max(1, int(scale * 2))
+                    (tw, th), _ = cv2.getTextSize(txt, cv2.FONT_HERSHEY_SIMPLEX, scale, thick)
+                    org = (max(10, w - tw - 14), h - 14)
+                    cv2.rectangle(img, (org[0] - 8, org[1] - th - 8),
+                                  (org[0] + tw + 8, org[1] + 8), (0, 0, 0), -1)
+                    cv2.putText(img, txt, org, cv2.FONT_HERSHEY_SIMPLEX, scale,
+                                (255, 255, 255), thick, cv2.LINE_AA)
+                    cv2.imwrite(path, img, [cv2.IMWRITE_JPEG_QUALITY, 95])
+            except Exception:
+                LOG.debug("no se pudo estampar timestamp en %s", path, exc_info=True)
         self._flash(f"📷 Foto guardada: {os.path.basename(path)}")
         return {"ok": True, "path": path}
 
