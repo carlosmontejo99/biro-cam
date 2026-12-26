@@ -14,7 +14,7 @@ x86_64 como ASUS ROG con Bazzite.
   multi-cámara, núcleo Rust `bior-cam-engine`, CLI 100 % `bior-cam-ctl`, Kinect
   completo, bugs corregidos, matriz 34/34 y próximos pasos. La narración usa la
   voz `carlos-montejo` de OmniVoice Studio (botón Narración / tecla N).
-- **[README v2.13.3](../README.md)** y **[CHANGELOG](../CHANGELOG.md)** — novedades,
+- **[README v2.13.4](../README.md)** y **[CHANGELOG](../CHANGELOG.md)** — novedades,
   compatibilidad multi-cámara, Rust, CLI y correcciones.
 - **[Evaluación técnica, nivel e impacto de B.I.O.R. Cam v2.9](./docs/EVALUACION_E_IMPACTO_BIOR_CAM_v2.9.md)**
   — valoración histórica del nivel de ingeniería e impacto (v2.9).
@@ -26,16 +26,17 @@ x86_64 como ASUS ROG con Bazzite.
 ## 💻 Código (en esta misma carpeta)
 
 - `packaging/kinect_audio.c` / `kinect-audio` — helper nativo del micrófono Kinect (NUI Audio, mezcla cruda 4 mic → WAV 16 kHz mono 16-bit); opción `🛰️ Micrófono Kinect (array)` en el selector; firmware local `~/.libfreenect/audios.bin` no redistribuido (`packaging/install_kinect_audio_firmware.sh`).
+- `enf` en app/motor — análisis ENF opt-in: casilla `📡 Análisis ENF (experimental)`, estado en panel, `bior-cam-ctl enf on|off|status`; `bior-cam-engine enf analyze|compare` en Rust puro; sidecar `<video>.enf.json` con WAV `pre_aac_wav` retenido hasta terminar (timeout 60 s).
 - `tools/enf/` — **prototipo ENF (Electric Network Frequency)** en Python+NumPy
   (sin SciPy): `enf_analyze.py`, `enf_compare.py`, `enf_report.py` (HTML+SVG con
   traza y heatmap), `test_enf.py` (8/8) y `README.md`. Opt-in post-grabación,
   60 Hz México, armónicos 60/120/180/240, estados honestos `ok` /
   `insufficient_signal` / `no_audio`; sin tocar AppImage ni validación atómica.
-- `camara_s600.py` — **panel de control Qt/PySide6 v2.13.3**: multi-cámara UVC + Xbox 360
+- `camara_s600.py` — **panel de control Qt/PySide6 v2.13.4**: multi-cámara UVC + Xbox 360
   Kinect (libfreenect), mpv embebido, CLI 100 % vía socket JSON y servidor de control.
   Detecta y usa **`bior-cam-engine`** (Rust, repo `carlosmontejo99/bior-cam-engine`) con
   fallback Python en cada operación.
-- **AppImages v2.13.3:** `dist/Biro-Cam-x86_64.AppImage` (194 MB) y
+- **AppImages v2.13.4:** `dist/Biro-Cam-x86_64.AppImage` (194 MB) y
   `dist/Biro-Cam-aarch64.AppImage` (172 MB) — incluyen panel, engine Rust, libfreenect,
   PySide6, OpenCV, libzbar y RKNNLite/YOLOv5 (aarch64).
 - Lanzador en el menú: `~/.local/share/applications/biro-cam.desktop` → "B.I.O.R. Cam"
@@ -417,3 +418,4 @@ _Última actualización: 2026-08-13 — B.I.O.R. Cam v2.11.0_
   sin editar aún el deck).
 - **v2.13.2 (2026-12-25):** fix del guard `_video_ready` que bloqueaba `bior-cam-ctl record start` con Xbox 360 Kinect (ahora solo aplica a cámaras mpv; Kinect foto 640×488 y vídeo H.264 640×480 `yuv420p` OK). Matriz completa AppImage x86_64 v2.13.2: **108/108 OK** en 23 modos UVC (EMEET 10, FHD 8, IR 1, genérica HD 4) — cambio de formato + foto con dimensiones exactas + vídeo `yuv420p` en cada modo; 23 notificaciones de éxito, 0 críticas, 0 ERROR, 0 restos. Commit `6e2a268`, tag `v2.13.2`, CI run 51903698470 success; Release v2.13.2 con ambos assets (mismos tamaños 202,942,968 / 179,681,800 B, hashes nuevos), notas en español; `dist/` y launcher actualizados. Sin formatos eliminados.
 - **v2.13.3 (2026-12-25):** micrófono Kinect NUI Audio con helper nativo `kinect-audio` bundleado (WAV 16 kHz mono crudo de 4 micrófonos; `cancelled` no sirve para ENF); opción de micrófono en app solo si Kinect+helper; firmware `audios.bin` local en `~/.libfreenect/` (no en repo/AppImage); ENF tools banda ±0.5 Hz y resultados reales (integrada ok 14.40 dB 59.9655 Hz; genérica ok 24.73 dB 59.9644 Hz; Kinect ok 17.05 dB 60.0186 Hz; EMEET insufficient 0.27). Commit `ad7b98b`, tag `v2.13.3`, CI run 51911724547 success; Release v2.13.3 assets 202,947,064 / 179,685,896 B; AppImage x86_64 verificada Kinect+micro Kinect → MP4 `hevc` 640×480 + AAC 16 kHz mono y ENF `ok` 14.85 dB; `kinect-audio` presente, `audios.bin` ausente, rpath `$ORIGIN/../lib`; `dist/` y lanzador actualizados. Genérica 349c:3307 no enumerada al cierre (se vio 6 s a las 23:18 y se desconectó): prueba pendiente al reconectar.
+- **v2.13.4 (2026-12-26):** análisis ENF opt-in integrado en app y motor Rust (`src/enf.rs`, FFT radix-2 propia, paridad exacta con tools/enf). Casilla persistente + `bior-cam-ctl enf on|off|status`; hook no bloqueante tras publicar MP4, retiene WAV con timeout 60 s y borra al terminar; estado `ENF: ok X dB · cob Y` / `señal insuficiente` / `sin audio` / `error`; fallo ENF no afecta MP4 ni notificaciones. Verificado fuente y AppImage x86_64 v2.13.4 (Kinect+mic Kinect 15 s: MP4 `hevc`+AAC intacto, sidecar `pre_aac_wav` ok cobertura 0.67 SNR 11.54 dB; en fuente 1.0/16.06 dB; 0 críticas; WAV borrado); Rust vs Python idénticos en 6 casos; `cargo test` 10/10; tools 8/8. Commit engine `f290f6c`; panel commit `0b0c8fd`, tag `v2.13.4`; CI run 51914634260 builds OK (release job colgado, cancelado; release creado manualmente con artifacts de CI); assets x86_64 203,041,272 B / aarch64 179,767,816 B; `dist/` y lanzador actualizados; rpath limpio.
