@@ -3439,6 +3439,13 @@ class Panel(QMainWindow):
             pass
         w, h, fps, _ = RESOLUTIONS[self.res_combo.currentIndex()]
         wid = int(self.video.winId())   # ID de ventana nativa del widget de vídeo
+        # La cámara IR entrega formato raw 'gray': con vo=gpu/gpu-next el
+        # stream-record de mpv 0.42 escribe MKV vacío (587 B); --vo=x11
+        # (software, trivial a 640x360@15) graba fiable. Resto: vo=gpu.
+        if CAM_INPUT_FORMAT == "gray":
+            vo_args = ["--vo=x11"]
+        else:
+            vo_args = ["--vo=gpu", "--gpu-context=" + mpv_gpu_context()]
         args = mpv_base_cmd() + [
             CAM_URL,
             f"--wid={wid}",                       # render DENTRO de la app
@@ -3451,7 +3458,7 @@ class Panel(QMainWindow):
             "--cache=yes", "--demuxer-readahead-secs=0.05", "--cache-secs=0.1",
             "--cache-pause=no",
             "--hwdec=no",                         # software MJPEG -> nunca toca el RGA
-            "--vo=gpu", "--gpu-context=" + mpv_gpu_context(),  # X11 para --wid (x11egl/x11)
+            *vo_args,
             "--demuxer-lavf-o=" + f"video_size={w}x{h},input_format={CAM_INPUT_FORMAT},framerate={fps}",
             "--audio=no",                         # sin audio en el visor (se graba aparte)
             "--no-osc", "--osd-level=0", "--really-quiet",
