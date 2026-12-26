@@ -152,76 +152,95 @@ _MPV_BASE_CACHE = None
 
 
 def _mpv_candidates():
-    """Genera las listas de comandos base candidatas (host -> flatpak -> bundled).
+    """Genera las listas de comandos base candidatas (flatpak bwrap → host → bundled).
 
-    IMPORTANTE: cuando se usa el mpv del flatpak, se lanza su binario real
-    (mpv-bin) vía bwrap COMPARTIENDO el namespace de red y /tmp. El sandbox de
-    flatpak normal aísla los sockets UNIX, por lo que la app no podría enviar
-    screenshot/stream-record a mpv (foto y grabación rotas). bwrap manual
-    elimina ese aislamiento sin sacrificar x11egl."""
+    Para el mpv del flatpak se lanza su binario REAL dentro de un bwrap manual
+    que comparte /tmp y XDG_RUNTIME_DIR. Dos motivos:
+      · el sandbox de `flatpak run` aísla el socket UNIX del IPC (foto/grabación
+        rotas), y
+      · en mpv 0.42 el wrapper `flatpak run` de este equipo dejaba de responder
+        al IPC al entrar en reproducción (ao/pipewire se bloquea en el cierre);
+        el mismo binario por bwrap manual responde siempre.
+    El runtime y la extensión GL se derivan de la metadata real de la app y del
+    driver NVIDIA instalado, no de globs a ciegas."""
     out = []
-    system_mpv = shutil.which("mpv")
-    if system_mpv:
-        out.append([system_mpv])
     try:
         import glob
-        app_dirs = (glob.glob("/var/lib/flatpak/app/io.mpv.Mpv/*/active/files")
-                    + glob.glob(os.path.expanduser(
-                        "~/.local/share/flatpak/app/io.mpv.Mpv/*/active/files")))
-        if app_dirs:
-            app_dir = app_dirs[0]
-            mpv_bin = os.path.join(app_dir, "bin", "mpv-bin")
-            rt_dirs = (glob.glob("/var/lib/flatpak/runtime/"
-                                 "org.freedesktop.Platform/*/*/active/files")
-                       + glob.glob("/var/lib/flatpak/runtime/"
-                                   "org.freedesktop.Platform/*/active/files"))
-            if os.path.exists(mpv_bin) and rt_dirs:
-                rt_dir = rt_dirs[0]
-                loader = (glob.glob(os.path.join(rt_dir, "lib", "*",
-                                                 "ld-linux*.so*"))
-                          + glob.glob(os.path.join(rt_dir, "lib",
-                                                   "ld-linux*.so*")))
-                # Extensión GL del runtime. Preferir el driver real del hardware
-                # (org.freedesktop.Platform.GL.nvidia-*) sobre el software
-                # Mesa/llvmpipe (GL.default) para que el render sea fluido.
-                def _sort_gl(path):
-                    n = path.lower()
-                    return 0 if "nvidia" in n else 1
-
-                gl_ext = sorted(
-                    (glob.glob("/var/lib/flatpak/runtime/"
-                               "org.freedesktop.Platform.GL.*/*/*/active/files")
-                     + glob.glob("/var/lib/flatpak/runtime/"
-                                 "org.freedesktop.Platform.GL.*/*/active/files")
-                     + glob.glob(os.path.expanduser(
-                         "~/.local/share/flatpak/runtime/"
-                         "org.freedesktop.Platform.GL.*/*/*/active/files"))
-                     + glob.glob(os.path.expanduser(
-                         "~/.local/share/flatpak/runtime/"
-                         "org.freedesktop.Platform.GL.*/*/active/files"))),
-                    key=_sort_gl)
-                gl_dir = gl_ext[0] if gl_ext else None
-                # Con driver real (NVIDIA) usamos Vulkan X11: es el backend que
-                # sí inicializa en el runtime (EGL falla). Con llvmpipe usamos
-                # x11egl + software. Un setenv extra controla el modo.
-                gl_hw = bool(gl_dir and "nvidia" in gl_dir.lower())
+        roots = ["/var/lib/flatpak", os.path.expanduser("~/.local/share/flatpak")]
+        app_dir = fp_root = None
+        for root in roots:
+            dirs = sorted(glob.glob(os.path.join(root, "app/io.mpv.Mpv/*/active/files")))
+            if dirs:
+                app_dir, fp_root = dirs[0], root
+                break
+        if app_dir:
+            runtime = ""
+            try:
+                with open(app_dir[:-len("/files")] + "/metadata", encoding="utf-8",
+                          errors="replace") as fh:
+                    for line in fh:
+                        if line.startswith("runtime="):
+                            runtime = line.split("=", 1)[1].strip()
+                            break
+            except OSError:
+                pass
+            rt_dir = None
+            if runtime:
+                cand = os.path.join(fp_root, "runtime", runtime, "active", "files")
+                if os.path.isdir(cand):
+                    rt_dir = cand
+            if rt_dir is None:
+                rt_list = sorted(glob.glob(os.path.join(
+                    fp_root, "runtime/org.freedesktop.Platform/*/*/active/files")))
+                rt_dir = rt_list[0] if rt_list else None
+            mpv_bin = None
+            for name in ("bin/mpv-bin", "bin/mpv"):
+                c = os.path.join(app_dir, name)
+                if os.path.exists(c):
+                    mpv_bin = c
+                    break
+            if rt_dir and mpv_bin:
+                loader = (sorted(glob.glob(os.path.join(rt_dir, "lib", "*", "ld-linux*.so*")))
+                          or sorted(glob.glob(os.path.join(rt_dir, "lib", "ld-linux*.so*"))))
                 bwrap = shutil.which("bwrap") or "/usr/bin/bwrap"
                 if loader and os.access(bwrap, os.X_OK):
+                    parts = runtime.split("/")
+                    arch = parts[-2] if len(parts) >= 2 else (
+                        "aarch64" if platform.machine().lower() in ("aarch64", "arm64") else "x86_64")
+                    branch = parts[-1] if parts else ""
+                    gl_dir, gl_hw = None, False
+                    try:
+                        import re
+                        nv = open("/proc/driver/nvidia/version", encoding="utf-8",
+                                  errors="replace").read()
+                        m = re.search(r"(\d+)\.(\d+)\.(\d+)", nv)
+                        if m:
+                            ext = f"nvidia-{m.group(1)}-{m.group(2)}-{m.group(3)}"
+                            g = sorted(glob.glob(os.path.join(
+                                fp_root, "runtime",
+                                f"org.freedesktop.Platform.GL.{ext}/*/*/active/files")))
+                            for cand_gl in g:
+                                if os.path.isdir(cand_gl):
+                                    gl_dir, gl_hw = cand_gl, True
+                                    break
+                    except OSError:
+                        pass
+                    if gl_dir is None:
+                        for pat in (f"org.freedesktop.Platform.GL.default/{arch}/{branch}-extra",
+                                    f"org.freedesktop.Platform.GL.default/{arch}/{branch}",
+                                    f"org.freedesktop.Platform.GL.default/{arch}/*"):
+                            g = sorted(glob.glob(os.path.join(fp_root, "runtime", pat,
+                                                              "active", "files")))
+                            if g:
+                                gl_dir = g[0]
+                                break
                     home = os.path.expanduser("~")
-                    xdg = os.environ.get("XDG_RUNTIME_DIR",
-                                         f"/run/user/{os.getuid()}")
-                    # Dentro del sandbox el runtime queda montado en /usr, así
-                    # que el loader y mpv-bin se referencian con ruta de sandbox.
+                    xdg = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
                     loader_rel = "/usr" + loader[0].split("/files", 1)[1]
                     mpv_bin_rel = "/app" + mpv_bin.split("/files", 1)[1]
-                    cmd = [
-                        bwrap,
-                        "--ro-bind", app_dir, "/app",
-                        "--ro-bind", rt_dir, "/usr",
-                    ]
+                    cmd = [bwrap, "--ro-bind", app_dir, "/app", "--ro-bind", rt_dir, "/usr"]
                     if gl_dir:
-                        cmd += ["--ro-bind", gl_dir,
-                                "/usr/lib/x86_64-linux-gnu/GL"]
+                        cmd += ["--ro-bind", gl_dir, "/usr/lib/x86_64-linux-gnu/GL"]
                     cmd += [
                         "--dev-bind", "/dev", "/dev",
                         "--proc", "/proc",
@@ -235,11 +254,9 @@ def _mpv_candidates():
                         "--setenv", "EGL_PLATFORM", "x11",
                     ]
                     if gl_hw:
-                        # Driver NVIDIA: Vulkan por hardware, sin forzar software.
                         cmd += [
                             "--setenv", "VK_ICD_FILENAMES",
-                            "/usr/lib/x86_64-linux-gnu/GL/vulkan/icd.d/"
-                            "nvidia_icd.json",
+                            "/usr/lib/x86_64-linux-gnu/GL/vulkan/icd.d/nvidia_icd.json",
                             "--setenv", "VK_LAYER_PATH",
                             "/usr/lib/x86_64-linux-gnu/GL/vulkan/implicit_layer.d",
                         ]
@@ -254,7 +271,10 @@ def _mpv_candidates():
                     cmd += [loader_rel, mpv_bin_rel]
                     out.append(cmd)
     except Exception:
-        pass
+        LOG.debug("no se pudo preparar mpv flatpak por bwrap", exc_info=True)
+    system_mpv = shutil.which("mpv")
+    if system_mpv:
+        out.append([system_mpv])
     bundled = os.path.join(os.path.dirname(sys.executable), "mpv")
     if os.path.exists(bundled):
         out.append([bundled])
@@ -421,6 +441,11 @@ def list_camera_devices():
         cameras = []
         for dev in engine_devices:
             if not dev.get("capture"):
+                continue
+            if dev.get("driver") == "kinect":
+                # El nodo V4L2 del Kinect 360 (gspca, y10b) es redundante y mpv
+                # no puede reproducirlo con fiabilidad; Kinect va por libfreenect
+                # (entrada dedicada "Xbox 360 Kinect": RGB/IR/profundidad).
                 continue
             index = dev.get("index")
             label = dev.get("name") or f"Cámara {index + 1 if isinstance(index, int) else '?'}"
@@ -4852,9 +4877,9 @@ class Panel(QMainWindow):
             idx = self._ctl_combo_select(self.res_combo, selector)
             if idx is None:
                 return {"ok": False, "error": f"resolución no encontrada: {selector}"}
-            if self.res_combo.currentIndex() == idx:
-                self.change_resolution(idx)
-            else:
+            if self.res_combo.currentIndex() != idx:
+                # setCurrentIndex dispara change_resolution (recarga verificada).
+                # Mismo índice = no-op: recargar un stream raw (IR) mata mpv.
                 self.res_combo.setCurrentIndex(idx)
             return {"ok": True, "resolution": self.res_combo.currentText(), "index": idx}
 
