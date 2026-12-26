@@ -31,6 +31,11 @@
     <binary>Biro-Cam-x86_64.AppImage</binary>
   </provides>
   <releases>
+    <release version="2.13.1" date="2026-12-25">
+      <description>
+        <p>Fixes EMEET 4K startup/lag when opening or switching cameras: verifies real frames after every mpv launch, auto-restarts mpv when the camera stalls, waits for the whole mpv process group to release the V4L2 node, and blocks photo/recording (GUI and CLI) until video is confirmed. Adds --video-sync=desync without latency-hacks, robust conversion when the temporary MKV disappears, normalized camera labels with semantic button colors, and consistent Modo Seguridad label.</p>
+      </description>
+    </release>
     <release version="2.13.0" date="2026-12-25">
       <description>
         <p>Multi-camera support (EMEET S600 4K/1440p/1080p60/720p60, integrated FHD and IR, generic UVC and full Xbox 360 Kinect), Rust process core (bior-cam-engine) with 100% CLI control (bior-cam-ctl), Kinect libfreenect bundled with motor tilt buttons exclusive to Kinect, atomic validated recording/conversion, and multiple bug fixes (H.265 hvc1, timestamp on mpv without drawtext, IR/track recording, mpv cleanup, KEEP resolutions, color range).</p>

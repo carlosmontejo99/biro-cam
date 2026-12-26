@@ -1,5 +1,29 @@
 # Changelog — B.I.O.R. Cam
 
+## v2.13.1 — 2026-12-25
+
+### Corregido
+- **Desfase / arranque lento en EMEET 4K** al abrir la app o cambiar de cámara:
+  verificación de fotogramas reales (`video-params` con dimensión y `time-pos`
+  avanzando) tras cada `launch_mpv`, con reinicio automático de mpv (hasta 3
+  reintentos); espera a que muera todo el grupo de procesos mpv y margen de
+  liberación del nodo V4L2 antes de reabrir. Foto/grabación (GUI y `bior-cam-ctl`)
+  quedan bloqueadas hasta confirmar vídeo (`_video_ready`).
+- **Flags del visor:** `--video-sync=desync` sin `--framedrop=vo` ni
+  `--video-latency-hacks` (menor desfase sin MKV vacíos); caché mínima intacta.
+- **Conversión:** si el MKV temporal desaparece durante la conversión se cancela
+  con aviso suave, sin reintento de software ni notificación crítica repetida.
+- **UI:** `_clean_camera_label()` normaliza etiquetas V4L2 y añade
+  `[IR / Infrarrojo]` a la cámara IR; botones con color semántico por función y
+  `🔒 Modo Seguridad` sin doble espacio al reiniciar el botón.
+
+### Verificado
+- Auditoría en hardware real: 2 loops completos con foto y vídeo en EMEET 4K
+  (2× H.264 + H.265), IR 640×360 y genérica HD 1280×720: **38/38 OK**; 10 MP4
+  válidos `yuv420p`, H.265 `hevc`, sin restos MKV/WAV, 0 procesos residuales,
+  0 ERROR en log, 0 notificaciones de error (solo 10 de éxito); arranque inicial
+  EMEET 4K listo en ~4.1 s y guard de grabación temprana activo.
+
 ## v2.13.0 — 2026-12-25
 
 ### Añadido

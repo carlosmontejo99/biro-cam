@@ -99,7 +99,7 @@ def check_kinect_connected():
 
 # ----------------------------------------------------------------------------- Config
 APP_DIR   = os.path.dirname(os.path.abspath(__file__))
-VERSION   = "v2.13.0"
+VERSION   = "v2.13.1"
 LOG = logging.getLogger("bior-cam")
 
 
@@ -444,6 +444,18 @@ def _engine_json(args, timeout=5):
         return None
 
 
+def _clean_camera_label(raw):
+    """Normaliza nombres de V4L2 para la UI: quita sufijos duplicados tras ':',
+    guiones bajos, guiones sueltos y espacios repetidos
+    (p. ej. 'HD video  : HD video' → 'HD video')."""
+    label = re.sub(r"\s+", " ", str(raw or "")).strip()
+    if ":" in label:
+        label = label.split(":", 1)[0].strip()
+    label = label.replace("_", " ").strip(" -–—·")
+    label = re.sub(r"\s+", " ", label)
+    return label or "Cámara"
+
+
 def _finish_camera_list(cameras):
     cameras.sort(key=lambda item: (
         0 if "emeet" in item[1].lower() else 1,
@@ -466,8 +478,10 @@ def list_camera_devices():
                 # (entrada dedicada "Xbox 360 Kinect": RGB/IR/profundidad).
                 continue
             index = dev.get("index")
-            label = dev.get("name") or f"Cámara {index + 1 if isinstance(index, int) else '?'}"
-            if re.search(r"infrared|\bIR\b|: USB2\.0 I$", label, re.IGNORECASE) and "[IR]" not in label:
+            raw_label = dev.get("name") or f"Cámara {index + 1 if isinstance(index, int) else '?'}"
+            is_ir = bool(re.search(r"infrared|\bIR\b|: USB2\.0 I$", raw_label, re.IGNORECASE))
+            label = _clean_camera_label(raw_label)
+            if is_ir and "[IR]" not in label:
                 label += " [IR / Infrarrojo]"
             cameras.append((dev.get("stable_path") or dev.get("path"), label, dev.get("path")))
         if cameras:
@@ -502,8 +516,9 @@ def _list_camera_devices_python():
         if "Video Capture" not in device_caps:
             continue
         card_match = re.search(r"Card type\s*:\s*(.+)", info)
-        label = card_match.group(1).strip() if card_match else f"Cámara {index + 1}"
-        is_ir = bool(re.search(r"infrared|\bIR\b|: USB2\.0 I$", label, re.IGNORECASE))
+        raw_label = card_match.group(1).strip() if card_match else f"Cámara {index + 1}"
+        is_ir = bool(re.search(r"infrared|\bIR\b|: USB2\.0 I$", raw_label, re.IGNORECASE))
+        label = _clean_camera_label(raw_label)
         if is_ir and "[IR]" not in label:
             label += " [IR / Infrarrojo]"
         path = stable_paths.get(real, real)
@@ -2145,7 +2160,7 @@ class Panel(QMainWindow):
         self.emeet_widgets.append(self.presets_container)
 
         # ---- Botón de seguridad (fila completa, independiente) -------------
-        self.btn_sec = QPushButton("🔒  Modo Seguridad")
+        self.btn_sec = QPushButton("🔒 Modo Seguridad")
         self.btn_sec.setCheckable(True)
         self.btn_sec.setMinimumHeight(38)
         self.btn_sec.clicked.connect(self._toggle_security)
@@ -2289,6 +2304,22 @@ class Panel(QMainWindow):
         self.status = QLabel("Listo")
         self.status.setStyleSheet("color: #8aa; padding-top: 4px;")
         lay.addWidget(self.status)
+
+        # Colores semánticos por función (reglas en _apply_dark_theme)
+        for attr, oid in (
+            ("btn_photo", "btn-photo"), ("btn_rec", "btn-rec"),
+            ("btn_qr", "btn-qr"), ("btn_scan", "btn-scan"),
+            ("btn_sec", "btn-sec"), ("scan_capture_btn", "btn-capture"),
+            ("scan_save_doc_btn", "btn-save"), ("scan_save_qr_btn", "btn-save"),
+            ("scan_url_btn", "btn-url"), ("scan_discard_btn", "btn-discard"),
+            ("scan_copy_btn", "btn-copy"), ("scan_copy_img_btn", "btn-copy"),
+            ("btn_tilt_up", "btn-tilt"), ("btn_tilt_down", "btn-tilt"),
+            ("btn_exp_auto", "btn-auto"), ("btn_foc_auto", "btn-auto"),
+            ("btn_wb_auto", "btn-auto"),
+        ):
+            w = getattr(self, attr, None)
+            if w is not None:
+                w.setObjectName(oid)
         self._apply_dark_theme()
         self._add_shortcuts()
 
@@ -2398,6 +2429,7 @@ class Panel(QMainWindow):
             self.kinect_panel.hide()
 
             self._stop_mpv(wait=1.5)
+            time.sleep(0.35)   # margen extra para que el kernel suelte el nodo V4L2
 
             # Mostrar controles EMEET
             for w in self.emeet_widgets:
@@ -2694,12 +2726,6 @@ class Panel(QMainWindow):
             self._on_device_changed(self.dev_combo.currentIndex())
         else:
             self.launch_mpv()
-            # Verificar que el visor realmente cargó vídeo: algunas cámaras
-            # USB (p. ej. la EMEET S600) tardan en estabilizar su stream y el
-            # primer arranque queda en negro. Si no hay frames, se reintenta.
-            self._startup_attempt = 0
-            QTimer.singleShot(4200,
-                              lambda: self._verify_startup_video(0))
 
     # ----------------------------------------------------------------- helpers UI
     def _sep(self):
@@ -2790,10 +2816,14 @@ class Panel(QMainWindow):
         v4l2_set_batch(batch)
 
     def _ensure_buttons_enabled(self):
-        if not getattr(self, "security_active", False) and not getattr(self, "_photo_timer_active", False):
-            self.btn_photo.setEnabled(True)
-            self.btn_rec.setEnabled(True)
-            self.camera_warmup_label.hide()
+        if getattr(self, "security_active", False) or getattr(self, "_photo_timer_active", False):
+            return
+        # No habilitar foto/grabación hasta que mpv confirme fotogramas reales.
+        if not getattr(self, "_video_ready", False) and self.dev_combo.currentData() != "kinect":
+            return
+        self.btn_photo.setEnabled(True)
+        self.btn_rec.setEnabled(True)
+        self.camera_warmup_label.hide()
 
     def _begin_camera_warmup(self, launch_id):
         """Oculta cuadros negros mientras RGB recupera exposición tras usar IR."""
@@ -2808,11 +2838,11 @@ class Panel(QMainWindow):
         QTimer.singleShot(5000, self._ensure_buttons_enabled)
 
     def _finish_camera_warmup(self, launch_id):
+        if launch_id != self._camera_launch_id:
+            return
         self.camera_warmup_label.hide()
         self.btn_photo.setEnabled(True)
         self.btn_rec.setEnabled(True)
-        if launch_id != self._camera_launch_id:
-            return
         self._flash("Cámara lista")
 
     def _apply_auto_settings_if_current(self, launch_id):
@@ -3418,21 +3448,38 @@ class Panel(QMainWindow):
                     pass
         pgid = getattr(self, "_mpv_pgid", None)
         if pgid:
+            def _pg_alive():
+                try:
+                    os.killpg(pgid, 0)
+                    return True
+                except (ProcessLookupError, PermissionError, OSError):
+                    return False
+
             for sig in (signal.SIGTERM, signal.SIGKILL):
                 try:
                     os.killpg(pgid, sig)
                 except (ProcessLookupError, PermissionError, OSError):
                     break
+                # Esperar a que TODO el grupo muera antes de reabrir el nodo
+                # V4L2 (si no, la cámara nueva recibe VIDIOC_QBUF EBADF y se
+                # queda en negro/lag hasta reiniciar mpv).
+                for _ in range(12):
+                    if not _pg_alive():
+                        break
+                    time.sleep(0.05)
+                if not _pg_alive():
+                    break
             self._mpv_pgid = None
         self.mpv_proc = None
 
-    def launch_mpv(self):
+    def launch_mpv(self, verify_attempt=0):
         """Incrusta el visor mpv dentro del widget de vídeo (--wid)."""
         if hasattr(self, "mpv_proc") and self.mpv_proc:
             self._stop_mpv(wait=1.0)
             # El wrapper (flatpak/bwrap) puede morir antes que mpv-bin; darle
             # tiempo al proceso real de soltar el nodo V4L2 antes de reabrirlo.
             time.sleep(0.4)
+        self._video_ready = False
         try:
             os.unlink(ipc_sock_path())
         except OSError:
@@ -3455,8 +3502,11 @@ class Panel(QMainWindow):
             # --video-sync=display-desync / --video-latency-hacks: con el vo GPU
             # embebido (mpv 0.42) hacían que stream-record escribiera solo la
             # cabecera (MKV 591 B → «Grabación vacía») de forma intermitente.
+            # --video-sync=desync (sin latency-hacks) desacopla del reloj de
+            # audio y pinta en cuanto hay cuadro: menor desfase sin romper la
+            # grabación (auditoría EMEET 4K: 2/2 MP4, 0 drops).
             "--cache=yes", "--demuxer-readahead-secs=0.05", "--cache-secs=0.1",
-            "--cache-pause=no",
+            "--cache-pause=no", "--video-sync=desync",
             "--hwdec=no",                         # software MJPEG -> nunca toca el RGA
             *vo_args,
             "--demuxer-lavf-o=" + f"video_size={w}x{h},input_format={CAM_INPUT_FORMAT},framerate={fps}",
@@ -3475,10 +3525,14 @@ class Panel(QMainWindow):
             self._mpv_pgid = self.mpv_proc.pid
             self._camera_launch_id = getattr(self, "_camera_launch_id", 0) + 1
             launch_id = self._camera_launch_id
+            self._startup_attempt = verify_attempt
             self._begin_camera_warmup(launch_id)
             QTimer.singleShot(1200, self._apply_view_state)
             QTimer.singleShot(2500, lambda: setattr(self, "_started", True))
-            QTimer.singleShot(3000, lambda: self._apply_auto_settings_if_current(launch_id))
+            QTimer.singleShot(3000, lambda lid=launch_id: self._apply_auto_settings_if_current(lid))
+            # Verificar SIEMPRE (arranque, cambio de cámara o reinicio) que mpv
+            # realmente entrega fotogramas; si no, reiniciar automáticamente.
+            QTimer.singleShot(4200, lambda a=verify_attempt, lid=launch_id: self._verify_startup_video(a, lid))
         except FileNotFoundError:
             self._flash("ERROR: mpv no está instalado ni incluido en la AppImage")
 
@@ -3588,6 +3642,9 @@ class Panel(QMainWindow):
             QTimer.singleShot(800, self._finish_recording)  # deja cerrar los archivos
         else:
             # 2) arrancar vídeo + (opcional) audio del micro elegido ----------
+            if not getattr(self, "_video_ready", False):
+                self._flash("⏳ La cámara aún está iniciando el vídeo; espera un momento")
+                return
             os.makedirs(VIDEO_DIR, exist_ok=True)
             ts = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
             self._last_video = os.path.join(VIDEO_DIR, f"Video_{ts}.mkv")
@@ -3780,7 +3837,7 @@ class Panel(QMainWindow):
         if rc is None:
             QTimer.singleShot(500, lambda: self._poll_conversion(pid))
             return
-        if rc != 0 and not job.get("retried_software", False):
+        if rc != 0 and not job.get("retried_software", False) and os.path.exists(job["mkv"]):
             if ENGINE:
                 fallback_cmd = [ENGINE, "convert", "--in", job["mkv"],
                                 "--out", job["temp_mp4"], "--encoder", "libx264",
@@ -3835,6 +3892,12 @@ class Panel(QMainWindow):
             return
         if os.path.exists(job["temp_mp4"]):
             os.unlink(job["temp_mp4"])
+        if job.get("timestamp") and os.path.exists(job["timestamp"]):
+            os.unlink(job["timestamp"])
+        if not os.path.exists(job["mkv"]):
+            self._flash("⚠ Archivo temporal eliminado; conversión cancelada")
+            self._maybe_close_after_conversion()
+            return
         detail = detail or self._log_tail(job["log"])
         self._flash("⚠ Error al guardar; se conservaron MKV/WAV")
         subprocess.Popen(["notify-send", "-u", "critical", "⚠️ Error al guardar vídeo", detail], env=clean_env())
@@ -3969,47 +4032,57 @@ class Panel(QMainWindow):
         except Exception:
             return {}
 
-    def _verify_startup_video(self, attempt):
-        """Comprueba que el visor cargó vídeo real tras el arranque.
+    def _verify_startup_video(self, attempt, launch_id):
+        """Comprueba que el visor entrega fotogramas reales tras abrir mpv
+        (arranque, cambio de cámara o reinicio de resolución).
 
         Algunas cámaras USB (p. ej. la EMEET S600) tardan en estabilizar su
-        stream: el primer mpv abre el nodo pero sin fotogramas (pantalla
-        negra), y solo reaparecía al cambiar a otra cámara y volver. Aquí se
-        verifica video-params y, si no hay vídeo, se reinicia mpv hasta 3
-        veces de forma automática."""
+        stream: mpv abre el nodo pero los fotogramas no avanzan (pantalla
+        negra/lag, grabación vacía) y solo reaparecía al cambiar de cámara y
+        volver. Aquí se exige dimensión + time-pos avanzando; si no, se
+        reinicia mpv hasta 3 veces de forma automática."""
+        if launch_id != getattr(self, "_camera_launch_id", -1):
+            return
         if getattr(self, "_startup_attempt", 0) != attempt:
             return
-        if self.mpv_proc and self.mpv_proc.poll() is not None:
+        if self.dev_combo.currentData() == "kinect":
+            return
+        if not self.mpv_proc or self.mpv_proc.poll() is not None:
             # mpv murió: reiniciarlo es la única vía de recuperación.
             if attempt < 3:
                 self._flash(f"⏳ Visor caído; reintentando… ({attempt + 1}/3)")
                 self._startup_attempt = attempt + 1
                 QTimer.singleShot(800,
-                                  lambda: self._restart_mpv_startup(attempt + 1))
+                                  lambda a=attempt + 1, lid=launch_id:
+                                  self._restart_mpv_startup(a, lid))
             return
         data = self._video_params()
         dw, dh = data.get("dw", 0), data.get("dh", 0)
-        if dw and dh:
-            self._finish_camera_warmup(self._camera_launch_id)
+        res = mpv_ipc_result(["get_property", "time-pos"], timeout=2.0)
+        tp = res.get("data") if res.get("error") == "success" else None
+        if dw and dh and isinstance(tp, (int, float)) and tp > 0.05:
+            self._video_ready = True
+            self._finish_camera_warmup(launch_id)
             return
         if attempt < 3:
             self._flash(f"⏳ Cámara sin señal; reiniciando visor… ({attempt + 1}/3)")
             self._startup_attempt = attempt + 1
             QTimer.singleShot(800,
-                              lambda: self._restart_mpv_startup(attempt + 1))
+                              lambda a=attempt + 1, lid=launch_id:
+                              self._restart_mpv_startup(a, lid))
         else:
             self._flash("⚠ La cámara no entregó vídeo tras varios intentos")
 
-    def _restart_mpv_startup(self, attempt):
-        """Reinicia mpv en el arranque y vuelve a verificar el vídeo."""
+    def _restart_mpv_startup(self, attempt, launch_id):
+        """Reinicia mpv y vuelve a verificar el vídeo con el intento siguiente."""
+        if launch_id != getattr(self, "_camera_launch_id", -1):
+            return
         try:
             self._stop_mpv(wait=1.0)
         except Exception:
             pass
         time.sleep(0.4)
-        self.launch_mpv()
-        QTimer.singleShot(4200,
-                          lambda: self._verify_startup_video(attempt))
+        self.launch_mpv(verify_attempt=attempt)
 
     def _begin_resolution_warmup(self, label):
         self.camera_warmup_label.setText(f"Cambiando resolución… {label}")
@@ -4459,7 +4532,7 @@ class Panel(QMainWindow):
         self.security_overlay.hide()
         self.security_label.hide()
         self.security_panel.hide()
-        self.btn_sec.setText("🔒  Modo Seguridad")
+        self.btn_sec.setText("🔒 Modo Seguridad")
         self.sec_side_status.setText("⚫ Seguridad inactiva")
         # Re-activar controles
         for w in (self.btn_photo, self.btn_rec, self.res_box, self.mic_box,
@@ -4767,6 +4840,38 @@ class Panel(QMainWindow):
                 margin:-5px 0; border-radius:6px; border:2px solid #3b82f6; }
             QSlider::handle:horizontal:hover { background:#ffffff; }
             QToolTip { background:#111827; color:#e6edf6; border:1px solid #243047; padding:4px; }
+            /* ---- botones semánticos: color por función ---- */
+            QPushButton#btn-photo { background:#1d4ed8; border-color:#3b82f6; color:#eff6ff; font-weight:700; }
+            QPushButton#btn-photo:hover { background:#2563eb; }
+            QPushButton#btn-rec { background:#7f1d1d; border-color:#dc2626; color:#fee2e2; font-weight:700; }
+            QPushButton#btn-rec:hover { background:#991b1b; }
+            QPushButton#btn-qr { background:#134e4a; border-color:#14b8a6; color:#ccfbf1; }
+            QPushButton#btn-qr:hover { background:#115e59; }
+            QPushButton#btn-scan { background:#4c1d95; border-color:#8b5cf6; color:#ede9fe; }
+            QPushButton#btn-scan:hover { background:#5b21b6; }
+            QPushButton#btn-sec { background:#3f2a0c; border-color:#d97706; color:#fde68a; font-weight:700; }
+            QPushButton#btn-sec:hover { background:#78350f; }
+            QPushButton#btn-sec:checked { background:#15803d; border-color:#22c55e; color:#f0fdf4; font-weight:700; }
+            QPushButton#btn-capture { background:#1d4ed8; border-color:#3b82f6; color:#fff; font-weight:700; }
+            QPushButton#btn-capture:hover { background:#2563eb; }
+            QPushButton#btn-save { background:#166534; border-color:#22c55e; color:#f0fdf4; font-weight:700; }
+            QPushButton#btn-save:hover { background:#15803d; }
+            QPushButton#btn-url { background:#1e3a8a; border-color:#3b82f6; color:#dbeafe; }
+            QPushButton#btn-url:hover { background:#1d4ed8; }
+            QPushButton#btn-discard { background:#4c0519; border-color:#e11d48; color:#ffe4e6; }
+            QPushButton#btn-discard:hover { background:#881337; }
+            QPushButton#btn-copy { background:#334155; border-color:#64748b; }
+            QPushButton#btn-tilt { background:#2e1065; border-color:#7c3aed; color:#ede9fe; font-weight:700; }
+            QPushButton#btn-tilt:hover { background:#4c1d95; }
+            QPushButton#btn-auto { background:#0f2937; border-color:#0f766e; }
+            QPushButton#btn-auto:checked { background:#0f766e; border-color:#14b8a6; color:#ecfeff; font-weight:700; }
+            QPushButton#btn-photo:disabled, QPushButton#btn-rec:disabled,
+            QPushButton#btn-qr:disabled, QPushButton#btn-scan:disabled,
+            QPushButton#btn-sec:disabled, QPushButton#btn-capture:disabled,
+            QPushButton#btn-save:disabled, QPushButton#btn-url:disabled,
+            QPushButton#btn-discard:disabled, QPushButton#btn-copy:disabled,
+            QPushButton#btn-tilt:disabled, QPushButton#btn-auto:disabled {
+                background:#0a0f1a; color:#334155; border-color:#1b2536; }
         """)
 
 
@@ -4984,6 +5089,10 @@ class Panel(QMainWindow):
 
         if cmd == "record":
             action = str(req.get("action") or arg or "status").lower()
+            if action in ("start", "toggle") and not self.recording \
+                    and not getattr(self, "_video_ready", False):
+                return {"ok": False, "recording": False,
+                        "error": "la cámara aún está iniciando el vídeo; espera un momento"}
             if action == "start":
                 if not self.recording:
                     self.toggle_record()

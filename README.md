@@ -1,4 +1,4 @@
-# B.I.O.R. Cam v2.13.0 — Panel UVC multi-cámara con núcleo Rust y soporte completo Kinect
+# B.I.O.R. Cam v2.13.1 — Panel UVC multi-cámara con núcleo Rust y soporte completo Kinect
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21304061.svg)](https://doi.org/10.5281/zenodo.21304061)
 
@@ -16,6 +16,25 @@ por CLI** (`bior-cam-ctl`) sobre la aplicación abierta.
 (narración embebida con la voz de Carlos Montejo Dávila en OmniVoice) ·
 [PDF 16:9](docs/B.I.O.R._Cam_v2.13.0_Presentacion.pdf) ·
 [CHANGELOG](CHANGELOG.md).
+
+---
+
+## 🚀 Novedades v2.13.1
+
+- **Fin del desfase/arranque lento en EMEET 4K:** visor con `--video-sync=desync`
+  (sin `--framedrop=vo` ni `--video-latency-hacks`), verificación de fotogramas
+  reales (dimensión + `time-pos` avanzando) tras cada apertura o cambio de
+  cámara, reinicio automático de mpv hasta 3 veces si la cámara no entrega
+  vídeo, espera a que termine todo el grupo mpv antes de reabrir el nodo V4L2 y
+  bloqueo de foto/grabación (GUI y CLI) hasta confirmar vídeo.
+- **Conversión sin notificaciones fantasma:** si el MKV temporal desaparece se
+  cancela con aviso suave, sin reintento de emergencia ni notificación crítica.
+- **UI limpia y semántica:** etiquetas V4L2 normalizadas (`EMEET SmartCam S600`,
+  `HD video`, `[IR / Infrarrojo]`), botones con color por función (foto azul,
+  grabar rojo, QR teal, escanear violeta, seguridad ámbar/verde, guardar verde,
+  Kinect violeta) y `🔒 Modo Seguridad` consistente.
+- **Auditoría:** 38/38 comprobaciones en dos loops completos (EMEET 4K H.264/H.265,
+  IR, genérica HD; foto + vídeo; 0 notificaciones de error, 0 restos, 0 procesos).
 
 ---
 
@@ -284,5 +303,5 @@ controla la cámara por `v4l2-ctl` y reserva el codificador hardware
 Las incidencias y soluciones históricas (v2.2–v2.12.1: colapso RGA, visor
 incrustado, audio, guardado atómico, escáner, QR, zoom real, cambio de
 resolución fiable) se conservan en `_INDICE.md` y en el historial de git.
-La v2.13.0 añade lo descrito arriba; el detalle técnico de cada corrección
+La v2.13.x añade lo descrito arriba; el detalle técnico de cada corrección
 está en [`CHANGELOG.md`](CHANGELOG.md).
