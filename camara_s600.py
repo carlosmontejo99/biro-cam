@@ -99,7 +99,7 @@ def check_kinect_connected():
 
 # ----------------------------------------------------------------------------- Config
 APP_DIR   = os.path.dirname(os.path.abspath(__file__))
-VERSION   = "v2.13.4"
+VERSION   = "v2.13.5"
 LOG = logging.getLogger("bior-cam")
 
 
@@ -786,6 +786,15 @@ def kinect_audio_bin():
                 return os.path.abspath(c)
         except OSError:
             continue
+    return None
+
+
+def enf_report_script():
+    """Localiza enf_report.py (bundle AppImage o repo tools/enf)."""
+    for c in (os.path.join(APP_DIR, "enf_report.py"),
+              os.path.join(APP_DIR, "tools", "enf", "enf_report.py")):
+        if os.path.isfile(c):
+            return c
     return None
 
 
@@ -2179,6 +2188,12 @@ class Panel(QMainWindow):
         self.enf_status.setStyleSheet("color:#8aa; padding:2px 0;")
         self.enf_status.hide()
         lay.addWidget(self.enf_status)
+        self.btn_enf_report = QPushButton("📄 Abrir reporte ENF")
+        self.btn_enf_report.setMinimumHeight(30)
+        self.btn_enf_report.setToolTip("Generar y abrir el reporte HTML (traza + heatmap) del último análisis ENF")
+        self.btn_enf_report.clicked.connect(self._open_enf_report)
+        self.btn_enf_report.hide()
+        lay.addWidget(self.btn_enf_report)
 
         self.mirror = False
         self.effect = ""
@@ -2379,6 +2394,7 @@ class Panel(QMainWindow):
         self._sec_last_frame = None
         self._conversions = {}
         self._enf_jobs = {}
+        self._last_enf_sidecar = ""
         self.security_engine = SecurityEngine(self)
         self.security_engine.frame_ready.connect(self._security_frame_cb)
         self.security_engine.motion_detected.connect(self._on_sec_motion)
@@ -3152,6 +3168,8 @@ class Panel(QMainWindow):
                     self.enf_status.setToolTip("El análisis corre en segundo plano tras publicar el MP4; no bloquea la grabación.")
             else:
                 self.enf_status.setText("ENF: inactivo")
+                if hasattr(self, "btn_enf_report"):
+                    self.btn_enf_report.hide()
 
     def _set_enf_status(self, text, tooltip=""):
         if hasattr(self, "enf_status"):
@@ -3160,6 +3178,44 @@ class Panel(QMainWindow):
                 self.enf_status.setToolTip(tooltip)
             if hasattr(self, "enf_check") and self.enf_check.isChecked():
                 self.enf_status.show()
+
+    def _generate_enf_report(self):
+        sidecar = getattr(self, "_last_enf_sidecar", "")
+        if not sidecar or not os.path.exists(sidecar):
+            return False, "No hay sidecar ENF disponible todavía"
+        script = enf_report_script()
+        if not script:
+            return False, "Generador de reporte ENF no encontrado en este bundle"
+        html_path = (sidecar[:-9] + ".enf.html" if sidecar.endswith(".enf.json")
+                     else sidecar + ".html")
+        try:
+            r = subprocess.run([sys.executable, script, sidecar, "--out", html_path],
+                               capture_output=True, text=True, timeout=20)
+            if r.returncode != 0 or not os.path.exists(html_path):
+                return False, (r.stderr.strip() or "No se pudo generar el reporte HTML")[:200]
+            return True, html_path
+        except (OSError, subprocess.SubprocessError) as exc:
+            return False, str(exc)
+
+    def _open_enf_report(self):
+        ok, path = self._generate_enf_report()
+        if not ok:
+            self._flash(f"⚠ {path}")
+            return
+        try:
+            if shutil.which("xdg-open"):
+                subprocess.Popen(["xdg-open", path], stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL)
+            elif shutil.which("gio"):
+                subprocess.Popen(["gio", "open", path], stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL)
+            else:
+                self._flash(f"📄 Reporte ENF: {path}")
+                return
+            self._flash("📄 Reporte ENF abierto")
+        except (OSError, subprocess.SubprocessError) as exc:
+            LOG.warning("No se pudo abrir reporte ENF: %s", exc)
+            self._flash(f"📄 Reporte ENF: {path}")
 
     def _restart_vu(self):
         if self._vu_proc:
@@ -4056,6 +4112,9 @@ class Panel(QMainWindow):
             "proc": proc, "wav": wav, "mp4": mp4, "sidecar": sidecar,
             "t0": time.monotonic(),
         }
+        self._last_enf_sidecar = ""
+        if hasattr(self, "btn_enf_report"):
+            self.btn_enf_report.hide()
         self._set_enf_status("ENF: analizando…", f"Analizando {os.path.basename(mp4)} en segundo plano")
         QTimer.singleShot(400, lambda pid=proc.pid: self._poll_enf(pid))
         return True
@@ -4114,6 +4173,10 @@ class Panel(QMainWindow):
             msg = "ENF: error"
             tip = sidecar + (f"\n{data.get('error','')}" if data.get("error") else "")
             LOG.warning("ENF falló para %s (rc=%s)", os.path.basename(job["mp4"]), rc)
+        if st in ("ok", "insufficient_signal", "no_audio") and os.path.exists(sidecar):
+            self._last_enf_sidecar = sidecar
+            if hasattr(self, "btn_enf_report"):
+                self.btn_enf_report.show()
         self._set_enf_status(msg, tip)
         LOG.info("ENF %s -> %s", os.path.basename(job["mp4"]), msg)
         self._maybe_close_after_conversion()
@@ -5115,7 +5178,9 @@ class Panel(QMainWindow):
             "conversions_pending": len(getattr(self, "_conversions", {})),
             "enf": {"enabled": bool(getattr(self, "enf_check", None) and self.enf_check.isChecked()),
                     "status_text": self.enf_status.text() if hasattr(self, "enf_status") else "",
-                    "pending": len(getattr(self, "_enf_jobs", {}))},
+                    "pending": len(getattr(self, "_enf_jobs", {})),
+                    "report_ready": bool(getattr(self, "_last_enf_sidecar", "")
+                                         and os.path.exists(self._last_enf_sidecar))},
             "scan": {
                 "active": bool(getattr(self, "scan_active", False)),
                 "mode": getattr(self, "scan_mode", ""),
@@ -5241,7 +5306,7 @@ class Panel(QMainWindow):
                 "preset lowlight|reset | fullscreen on|off|toggle | open photos|videos | settings save",
                 "scan <qr|doc> start|stop|capture|save|discard|copy|open-url|save-qr|result",
                 "scan style original|bw|color",
-                "enf on|off|status",
+                "enf on|off|status|report",
                 "security on|off|status | security sens <n> | security cooldown <s>",
                 "kinect status|on|off|snapshot | kinect tilt <deg> | kinect up [deg] | kinect down [deg] | kinect led <0..6|name> | kinect view <rgb|ir|depth|split|pip> | kinect tracking on|off",
                 "quit",
@@ -5492,12 +5557,19 @@ class Panel(QMainWindow):
                 self.enf_check.setChecked(True)
             elif action == "off":
                 self.enf_check.setChecked(False)
+            elif action == "report":
+                ok_r, path_r = self._generate_enf_report()
+                if not ok_r:
+                    return {"ok": False, "error": path_r}
+                return {"ok": True, "report": path_r}
             elif action != "status":
-                return {"ok": False, "error": f"acción enf desconocida: {action} (on|off|status)"}
+                return {"ok": False, "error": f"acción enf desconocida: {action} (on|off|status|report)"}
             return {"ok": True, "enf": {
                 "enabled": bool(self.enf_check.isChecked()),
                 "status_text": self.enf_status.text() if hasattr(self, "enf_status") else "",
-                "pending": len(getattr(self, "_enf_jobs", {}))}}
+                "pending": len(getattr(self, "_enf_jobs", {})),
+                "report_ready": bool(getattr(self, "_last_enf_sidecar", "")
+                                     and os.path.exists(self._last_enf_sidecar))}}
 
         if cmd == "security":
             action = str(req.get("action") or arg or "status").lower()

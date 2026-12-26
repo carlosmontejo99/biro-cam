@@ -85,6 +85,9 @@ fi
 
 echo ">> Copiando la app, AppRun, .desktop e iconos…"
 install -Dm644 "$PROJECT_DIR/camara_s600.py" "$APPDIR/usr/share/biro-cam/camara_s600.py"
+if [ -f "$PROJECT_DIR/tools/enf/enf_report.py" ]; then
+    install -Dm644 "$PROJECT_DIR/tools/enf/enf_report.py" "$APPDIR/usr/share/biro-cam/enf_report.py"
+fi
 rm -rf "$APPDIR/usr/share/biro-cam/assets"
 cp -r "$PROJECT_DIR/assets" "$APPDIR/usr/share/biro-cam/assets"
 install -m 755 "$PACK_DIR/AppRun" "$APPDIR/AppRun"

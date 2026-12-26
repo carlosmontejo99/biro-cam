@@ -1,5 +1,15 @@
 # Changelog — B.I.O.R. Cam
 
+## v2.13.5 — 2026-12-26
+
+### Añadido
+- **Botón `📄 Abrir reporte ENF`:** visible tras un análisis ENF exitoso
+  (`ok`, `insufficient_signal` o `no_audio`); genera `<video>.enf.html` con
+  `enf_report.py` (bundleado en `usr/share/biro-cam/enf_report.py` dentro de la
+  AppImage, sin dependencias) y lo abre con `xdg-open`/`gio open`.
+- `bior-cam-ctl enf report` genera el reporte HTML sin abrirlo y devuelve la
+  ruta; `enf status` informa `report_ready`.
+
 ## v2.13.4 — 2026-12-26
 
 ### Añadido

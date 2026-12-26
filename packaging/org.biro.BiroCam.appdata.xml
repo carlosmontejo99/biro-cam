@@ -31,6 +31,11 @@
     <binary>Biro-Cam-x86_64.AppImage</binary>
   </provides>
   <releases>
+    <release version="2.13.5" date="2026-12-26">
+      <description>
+        <p>Adds an Open ENF Report button in the panel (visible after an ENF analysis) that generates the self-contained HTML+SVG report with the bundled enf_report.py and opens it, plus bior-cam-ctl enf report for headless generation.</p>
+      </description>
+    </release>
     <release version="2.13.4" date="2026-12-26">
       <description>
         <p>Adds optional post-recording ENF (Electric Network Frequency) analysis: a persistent experimental checkbox in the panel runs bior-cam-engine enf analyze on the pre-AAC WAV in a detached process after the validated MP4 is published, writes &lt;video&gt;.enf.json, updates an ENF status label and never blocks or alters the MP4 on failure. Adds native Rust enf analyze|compare subcommands with multi-harmonic 60/120/180/240 Hz analysis (Mexico 60 Hz), honest no_audio/insufficient_signal states, review-only discontinuities and parity with the Python prototype.</p>

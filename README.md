@@ -1,4 +1,4 @@
-# B.I.O.R. Cam v2.13.4 — Panel UVC multi-cámara con núcleo Rust y soporte completo Kinect
+# B.I.O.R. Cam v2.13.5 — Panel UVC multi-cámara con núcleo Rust y soporte completo Kinect
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21304061.svg)](https://doi.org/10.5281/zenodo.21304061)
 
@@ -16,6 +16,15 @@ por CLI** (`bior-cam-ctl`) sobre la aplicación abierta.
 (narración embebida con la voz de Carlos Montejo Dávila en OmniVoice) ·
 [PDF 16:9](docs/B.I.O.R._Cam_v2.13.0_Presentacion.pdf) ·
 [CHANGELOG](CHANGELOG.md).
+
+---
+
+## 🚀 Novedades v2.13.5
+
+- **Reporte ENF desde la app:** tras completar el análisis, aparece el botón
+  `📄 Abrir reporte ENF`; genera el HTML+SVG (traza + heatmap + tablas) con
+  `enf_report.py` incluido en la AppImage y lo abre con `xdg-open`. También
+  `bior-cam-ctl enf report` genera el HTML sin abrirlo (útil en scripts/headless).
 
 ---
 
@@ -123,7 +132,7 @@ bior-cam-ctl codec <libx264|libx265|...> | duration <i|texto> | photo_quality <i
 bior-cam-ctl timer <i|texto> | preset lowlight|reset | fullscreen on|off|toggle
 bior-cam-ctl open photos|videos | settings save | quit
 bior-cam-ctl scan <qr|doc> start|stop|capture|save|discard|copy|open-url|save-qr|result
-bior-cam-ctl enf on|off|status
+bior-cam-ctl enf on|off|status|report
 bior-cam-ctl security on|off|status|sens <n>|cooldown <s>
 bior-cam-ctl kinect status|on|off|tilt <deg>|up [deg]|down [deg]
 bior-cam-ctl kinect led <0..6|nombre> | view <rgb|ir|depth|split|pip>
