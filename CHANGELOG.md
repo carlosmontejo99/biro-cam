@@ -1,5 +1,21 @@
 # Changelog — B.I.O.R. Cam
 
+## v2.13.2 — 2026-12-25
+
+### Corregido
+- **Grabación Kinect por CLI:** `bior-cam-ctl record start` devolvía «la cámara
+  aún está iniciando el vídeo» al seleccionar Xbox 360 Kinect porque el guard
+  `_video_ready` (pensado para cámaras con mpv) se aplicaba también a Kinect.
+  Ahora se excluye `dev_combo == "kinect"`; verificado en fuente y AppImage:
+  foto Kinect 640×488 (vista IR activa) y vídeo H.264 640×480 `yuv420p` vía CLI.
+
+### Verificado
+- Matriz completa AppImage x86_64 v2.13.1/v2.13.2 de todos los formatos:
+  **108/108 OK** en 23 modos UVC (EMEET 10 modos, FHD integrada 8, IR 1,
+  genérica HD 4): cambio de formato, foto con dimensiones exactas y vídeo
+  `yuv420p` en cada modo; 23 notificaciones de éxito, 0 críticas, 0 ERROR,
+  0 restos. Kinect por CLI en v2.13.2 OK.
+
 ## v2.13.1 — 2026-12-25
 
 ### Corregido

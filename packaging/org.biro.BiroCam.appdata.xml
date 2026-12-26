@@ -31,6 +31,11 @@
     <binary>Biro-Cam-x86_64.AppImage</binary>
   </provides>
   <releases>
+    <release version="2.13.2" date="2026-12-25">
+      <description>
+        <p>Fixes the CLI recording guard that blocked Xbox 360 Kinect recordings (video_ready applies only to mpv cameras; Kinect photo 640x488 and H.264 yuv420p video verified via bior-cam-ctl). Includes full UVC format matrix validation: 108/108 checks across 23 modes of EMEET S600, integrated FHD, IR and generic HD.</p>
+      </description>
+    </release>
     <release version="2.13.1" date="2026-12-25">
       <description>
         <p>Fixes EMEET 4K startup/lag when opening or switching cameras: verifies real frames after every mpv launch, auto-restarts mpv when the camera stalls, waits for the whole mpv process group to release the V4L2 node, and blocks photo/recording (GUI and CLI) until video is confirmed. Adds --video-sync=desync without latency-hacks, robust conversion when the temporary MKV disappears, normalized camera labels with semantic button colors, and consistent Modo Seguridad label.</p>

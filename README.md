@@ -1,4 +1,4 @@
-# B.I.O.R. Cam v2.13.1 — Panel UVC multi-cámara con núcleo Rust y soporte completo Kinect
+# B.I.O.R. Cam v2.13.2 — Panel UVC multi-cámara con núcleo Rust y soporte completo Kinect
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21304061.svg)](https://doi.org/10.5281/zenodo.21304061)
 
@@ -16,6 +16,15 @@ por CLI** (`bior-cam-ctl`) sobre la aplicación abierta.
 (narración embebida con la voz de Carlos Montejo Dávila en OmniVoice) ·
 [PDF 16:9](docs/B.I.O.R._Cam_v2.13.0_Presentacion.pdf) ·
 [CHANGELOG](CHANGELOG.md).
+
+---
+
+## 🚀 Novedades v2.13.2
+
+- **Kinect por CLI restaurado:** el guard `_video_ready` de `bior-cam-ctl record
+  start` bloqueaba la grabación con Xbox 360 Kinect (que no usa mpv). Ahora el
+  guard aplica solo a cámaras mpv; Kinect graba de nuevo vía CLI (foto 640×488
+  en vista IR y vídeo H.264 `yuv420p` validados).
 
 ---
 

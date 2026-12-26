@@ -99,7 +99,7 @@ def check_kinect_connected():
 
 # ----------------------------------------------------------------------------- Config
 APP_DIR   = os.path.dirname(os.path.abspath(__file__))
-VERSION   = "v2.13.1"
+VERSION   = "v2.13.2"
 LOG = logging.getLogger("bior-cam")
 
 
@@ -5090,6 +5090,7 @@ class Panel(QMainWindow):
         if cmd == "record":
             action = str(req.get("action") or arg or "status").lower()
             if action in ("start", "toggle") and not self.recording \
+                    and self.dev_combo.currentData() != "kinect" \
                     and not getattr(self, "_video_ready", False):
                 return {"ok": False, "recording": False,
                         "error": "la cámara aún está iniciando el vídeo; espera un momento"}
