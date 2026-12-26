@@ -14,7 +14,7 @@ x86_64 como ASUS ROG con Bazzite.
   multi-cámara, núcleo Rust `bior-cam-engine`, CLI 100 % `bior-cam-ctl`, Kinect
   completo, bugs corregidos, matriz 34/34 y próximos pasos. La narración usa la
   voz `carlos-montejo` de OmniVoice Studio (botón Narración / tecla N).
-- **[README v2.13.1](../README.md)** y **[CHANGELOG](../CHANGELOG.md)** — novedades,
+- **[README v2.13.2](../README.md)** y **[CHANGELOG](../CHANGELOG.md)** — novedades,
   compatibilidad multi-cámara, Rust, CLI y correcciones.
 - **[Evaluación técnica, nivel e impacto de B.I.O.R. Cam v2.9](./docs/EVALUACION_E_IMPACTO_BIOR_CAM_v2.9.md)**
   — valoración histórica del nivel de ingeniería e impacto (v2.9).
@@ -25,11 +25,11 @@ x86_64 como ASUS ROG con Bazzite.
 
 ## 💻 Código (en esta misma carpeta)
 
-- `camara_s600.py` — **panel de control Qt/PySide6 v2.13.1**: multi-cámara UVC + Xbox 360
+- `camara_s600.py` — **panel de control Qt/PySide6 v2.13.2**: multi-cámara UVC + Xbox 360
   Kinect (libfreenect), mpv embebido, CLI 100 % vía socket JSON y servidor de control.
   Detecta y usa **`bior-cam-engine`** (Rust, repo `carlosmontejo99/bior-cam-engine`) con
   fallback Python en cada operación.
-- **AppImages v2.13.1:** `dist/Biro-Cam-x86_64.AppImage` (194 MB) y
+- **AppImages v2.13.2:** `dist/Biro-Cam-x86_64.AppImage` (194 MB) y
   `dist/Biro-Cam-aarch64.AppImage` (172 MB) — incluyen panel, engine Rust, libfreenect,
   PySide6, OpenCV, libzbar y RKNNLite/YOLOv5 (aarch64).
 - Lanzador en el menú: `~/.local/share/applications/biro-cam.desktop` → "B.I.O.R. Cam"
@@ -409,3 +409,4 @@ _Última actualización: 2026-08-13 — B.I.O.R. Cam v2.11.0_
   actualizada en `para_notebooklm/01_NOTEBOOKLM_KNOWLEDGE_BASE.md`. Pendiente:
   revisión editorial con Gemini y propuesta de bloques v2.9 (entregada a Carlos,
   sin editar aún el deck).
+- **v2.13.2 (2026-12-25):** fix del guard `_video_ready` que bloqueaba `bior-cam-ctl record start` con Xbox 360 Kinect (ahora solo aplica a cámaras mpv; Kinect foto 640×488 y vídeo H.264 640×480 `yuv420p` OK). Matriz completa AppImage x86_64 v2.13.2: **108/108 OK** en 23 modos UVC (EMEET 10, FHD 8, IR 1, genérica HD 4) — cambio de formato + foto con dimensiones exactas + vídeo `yuv420p` en cada modo; 23 notificaciones de éxito, 0 críticas, 0 ERROR, 0 restos. Commit `6e2a268`, tag `v2.13.2`, CI run 51903698470 success; Release v2.13.2 con ambos assets (mismos tamaños 202,942,968 / 179,681,800 B, hashes nuevos), notas en español; `dist/` y launcher actualizados. Sin formatos eliminados.
