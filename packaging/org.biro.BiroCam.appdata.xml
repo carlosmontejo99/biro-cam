@@ -31,6 +31,11 @@
     <binary>Biro-Cam-x86_64.AppImage</binary>
   </provides>
   <releases>
+    <release version="2.13.3" date="2026-12-25">
+      <description>
+        <p>Adds Xbox 360 Kinect NUI Audio microphone capture via a bundled native kinect-audio helper (raw 4-microphone mix to 16 kHz mono WAV, selectable as a microphone in the app; requires local audios.bin firmware not redistributed). Includes tools/enf prototype (multi-harmonic ENF analyzer, cross-check compare and self-contained HTML+SVG report).</p>
+      </description>
+    </release>
     <release version="2.13.2" date="2026-12-25">
       <description>
         <p>Fixes the CLI recording guard that blocked Xbox 360 Kinect recordings (video_ready applies only to mpv cameras; Kinect photo 640x488 and H.264 yuv420p video verified via bior-cam-ctl). Includes full UVC format matrix validation: 108/108 checks across 23 modes of EMEET S600, integrated FHD, IR and generic HD.</p>

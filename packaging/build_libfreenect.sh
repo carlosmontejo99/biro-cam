@@ -41,4 +41,21 @@ CC="$CC_BIN" CXX="$CXX_BIN" \
 PATH="$ENV_PREFIX/bin:$PATH" make -j"$(nproc)"
 PATH="$ENV_PREFIX/bin:$PATH" make install
 
+# Helper nativo de audio del Kinect (NUI Audio -> WAV PCM 16 kHz mono 16-bit).
+# Se compila con gcc del sistema en entorno limpio (sin CFLAGS/LDFLAGS de
+# miniforge) y enlaza contra libfreenect/libusb del entorno con rpath relativo
+# $ORIGIN/../lib (válido en el AppImage y en el entorno conda).
+KINECT_AUDIO_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/kinect_audio.c"
+if [ -f "$KINECT_AUDIO_SRC" ]; then
+    env -i HOME="$HOME" PATH="/usr/bin:/bin:/usr/local/bin" LANG=C.UTF-8 \
+        gcc -O2 -Wall -Wextra \
+        -I"$ENV_PREFIX/include/libfreenect" \
+        "$KINECT_AUDIO_SRC" \
+        -L"$ENV_PREFIX/lib" -lfreenect -lusb-1.0 \
+        -Wl,-rpath,'$ORIGIN/../lib' -Wl,--disable-new-dtags \
+        -o "$ENV_PREFIX/bin/kinect-audio"
+    chmod 755 "$ENV_PREFIX/bin/kinect-audio"
+    echo ">> kinect-audio compilado: $ENV_PREFIX/bin/kinect-audio"
+fi
+
 "$ENV_PREFIX/bin/python" -c "import freenect; ctx=freenect.init(); print('freenect OK · dispositivos:', freenect.num_devices(ctx)); freenect.shutdown(ctx)"

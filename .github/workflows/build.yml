@@ -34,7 +34,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y file wget squashfs-tools libzbar0
+          sudo apt-get install -y file wget squashfs-tools libzbar0 gcc
 
       - name: Install Miniforge / Conda
         run: |

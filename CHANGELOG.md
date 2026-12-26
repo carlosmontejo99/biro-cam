@@ -1,5 +1,32 @@
 # Changelog — B.I.O.R. Cam
 
+## v2.13.3 — 2026-12-25
+
+### Añadido
+- **Micrófono Kinect (NUI Audio):** helper nativo `packaging/kinect_audio.c`
+  (`kinect-audio`, 18 KB, enlazado a libfreenect/libusb del bundle con rpath
+  relativo `$ORIGIN/../lib`) que captura la mezcla cruda de los 4 micrófonos a
+  WAV PCM 16 kHz mono 16-bit; ignora la salida `cancelled` (suprime el zumbido).
+  Se compila en `packaging/build_libfreenect.sh` (gcc limpio, sin rpath de
+  miniforge) y se bundlea en la AppImage. En el combo de micrófono aparece
+  `🛰️ Micrófono Kinect (array)` si hay Kinect + helper; `_start_audio_capture`
+  lo lanza y espera a que fluyan muestras reales; VU omitido con tooltip claro.
+  `packaging/install_kinect_audio_firmware.sh` instala `audios.bin` local en
+  `~/.libfreenect/` (extraído de la actualización oficial de Xbox 360; NO se
+  incluye en repo/AppImage por licencia).
+- **ENF `tools/enf/`:** prototipo Python+NumPy (sin SciPy) con analizador
+  multi-armónico 60/120/180/240 Hz, comparador de sidecars y reporte HTML+SVG
+  (traza + heatmap tiempo×armónico); banda por defecto ±0.5 Hz; 8/8 pruebas
+  sintéticas/controles; resultados reales integrada/genérica/Kinect/EMEET.
+
+### Verificado
+- Grabación Kinect + micrófono Kinect por CLI/app fuente: MP4 H.265 640×480 +
+  AAC 16 kHz mono; `enf_analyze` sobre el MP4: `ok`, cobertura 1.0, SNR 12–15 dB,
+  armónico 120 Hz; helper directo 25 s: `ok`, cobertura 1.0, SNR 17.05 dB,
+  60.0186 Hz.
+- CI run pendiente (tag v2.13.3) para AppImages x86_64/aarch64 con
+  `kinect-audio` incluido y sin `audios.bin`.
+
 ## v2.13.2 — 2026-12-25
 
 ### Corregido

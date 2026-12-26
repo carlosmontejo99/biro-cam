@@ -19,7 +19,7 @@ python3 tools/enf/enf_analyze.py Video.mp4
 # -> Video.mp4.enf.json (por defecto <archivo>.enf.json)
 
 python3 tools/enf/enf_analyze.py grabacion.wav \
-  --nominal-hz 60 --window-s 10 --hop-s 1 --band-hz 1.0 \
+  --nominal-hz 60 --window-s 10 --hop-s 1 --band-hz 0.5 \
   --snr-min-db 10 --min-coverage 0.5 --out mi.enf.json
 
 # Reporte HTML autocontenido con SVG (traza + heatmap tiempo × armónico)
@@ -64,7 +64,7 @@ móviles), `analysis_params` y `limitations`.
 - **STFT:** ventana Hann, `window_s=10 s`, `hop_s=1 s`, `nfft` con zero-padding
   (≥8× la ventana, mínimo 32768) para interpolar el pico.
 - **Pico:** máximo de potencia en `[h - band_hz, h + band_hz]` con
-  `band_hz=1.0`; refinamiento sub-bin por **interpolación parabólica sobre
+  `band_hz=0.5` (±0.5 Hz; configurable hasta ±1 Hz); refinamiento sub-bin por **interpolación parabólica sobre
   log-potencia**; picos a ≤2 bins del borde de banda se marcan inválidos
   (`edge`).
 - **SNR (dB):** `10·log10(P_ventana_linea / (PSD_ruido_por_bin · N_bins))`
@@ -123,14 +123,23 @@ ALSA directo — misma señal de micrófono; la app no se modificó):**
 
 | Micrófono | Estado | Cobertura | SNR mediana | Armónico usado | Frecuencia normalizada |
 |---|---|---|---|---|---|
-| Integrada laptop (PCH ALC285) | `ok` | 1.0 | 15.85 dB | 120 Hz | 59.9658 Hz |
-| Genérica HD UVC (mic USB) | `ok` | 1.0 | 24.83 dB | 180 Hz | 59.9641 Hz |
-| EMEET SmartCam S600 (ALSA card 3) | `insufficient_signal` | 0.0 | pico máx. ~8.9 dB (bajo umbral 10 dB) | — | — |
+| Integrada laptop (PCH ALC285) | `ok` | 1.0 | 14.40 dB | 120 Hz | 59.9655 Hz |
+| Genérica HD UVC (mic USB) | `ok` | 1.0 | 24.73 dB | 60 Hz | 59.9644 Hz |
+| Kinect Xbox 360 (NUI Audio, mezcla cruda de 4 micrófonos) | `ok` | 1.0 | 17.05 dB | 60 Hz | 60.0186 Hz |
+| EMEET SmartCam S600 (ALSA card 3) | `insufficient_signal` | 0.27 (4/15 ventanas) | 12.69 dB en las 4 válidas | — | — |
 
-K66 USB no estaba conectado durante la prueba. La EMEET muestra una línea
-débil en 60 Hz (~8.9 dB) por debajo del umbral conservador por defecto: se
-reporta `insufficient_signal` como exige el diseño, sin forzar detección. En
-Orange Pi/K66/otras condiciones de acoplamiento debe repetirse la medición.
+Los valores de Kinect corresponden a 25 s capturados con el helper nativo
+`kinect-audio` (WAV PCM 16 kHz mono 16-bit). El Kinect requiere el firmware
+`audios.bin` en `~/.libfreenect/` (extraído localmente de la actualización de
+Xbox 360 con `packaging/install_kinect_audio_firmware.sh`; no se redistribuye
+en el repo ni en la AppImage). La salida `cancelled` de libfreenect suprime el
+zumbido y resultó inservible para ENF; se usa la mezcla cruda de los 4
+micrófonos.
+
+K66 USB no estaba conectado durante la prueba. La EMEET muestra una línea débil/intermitente en 60 Hz: con el umbral de
+cobertura 0.5 solo 4 de 15 ventanas superan el umbral (cobertura 0.27), así que
+se reporta `insufficient_signal` sin forzar detección. En Orange Pi/K66/otras
+condiciones de acoplamiento debe repetirse la medición.
 
 ## Lo que NO hace (límites honestos)
 

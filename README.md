@@ -1,4 +1,4 @@
-# B.I.O.R. Cam v2.13.2 — Panel UVC multi-cámara con núcleo Rust y soporte completo Kinect
+# B.I.O.R. Cam v2.13.3 — Panel UVC multi-cámara con núcleo Rust y soporte completo Kinect
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21304061.svg)](https://doi.org/10.5281/zenodo.21304061)
 
@@ -16,6 +16,23 @@ por CLI** (`bior-cam-ctl`) sobre la aplicación abierta.
 (narración embebida con la voz de Carlos Montejo Dávila en OmniVoice) ·
 [PDF 16:9](docs/B.I.O.R._Cam_v2.13.0_Presentacion.pdf) ·
 [CHANGELOG](CHANGELOG.md).
+
+---
+
+## 🚀 Novedades v2.13.3
+
+- **Micrófono Kinect (NUI Audio):** helper nativo `kinect-audio` (libfreenect +
+  libusb) que captura la mezcla cruda de los 4 micrófonos del Xbox 360 Kinect a
+  WAV PCM 16 kHz mono 16-bit. En el selector de micrófono aparece
+  `🛰️ Micrófono Kinect (array)` cuando el Kinect está conectado y el helper está
+  disponible; funciona con la cámara Kinect (vídeo + audio) o como micrófono
+  externo para cámaras UVC. Requiere el firmware `audios.bin` en
+  `~/.libfreenect/` (no se redistribuye por licencia;
+  `bash packaging/install_kinect_audio_firmware.sh`).
+- **Verificado:** grabación Kinect 15 s → MP4 H.265 640×480 + AAC 16 kHz mono;
+  ENF sobre el MP4 (`encoded_media`): `ok`, cobertura 1.0, SNR ~12–15 dB,
+  armónico 120 Hz; Kinect audio directo 25 s: SNR 17.05 dB, cobertura 1.0,
+  ~60.0186 Hz. Prototipo ENF en `tools/enf/` (8/8 pruebas).
 
 ---
 
@@ -271,7 +288,9 @@ env -i HOME="$HOME" PATH="$HOME/.cargo/bin:/usr/bin:/bin" \
 - **Multi-cámara:** selector de dispositivo; detección automática de modos,
   rutas estables y controles V4L2; perfiles por cámara en QSettings.
 - **Kinect completo:** RGB/IR/profundidad/split/PiP, motor ±27° (botones
-  ▲/▼ exclusivos de Kinect + slider), LED, tracking, foto y grabación.
+  ▲/▼ exclusivos de Kinect + slider), LED, tracking, foto y grabación;
+  micrófono NUI Audio (array de 4 micrófonos) con helper `kinect-audio`
+  (requiere firmware local `~/.libfreenect/audios.bin`).
 - **Visor en vivo:** mpv embebido por GPU (x11vk/x11egl) o x11 para IR.
 - **Grabación acelerada:** H.264/H.265 (RKMPP en RK3588, libx264/libx265 en
   PC), bitrate 1–50 Mbps, duración límite, audio AAC 48 kHz, validación

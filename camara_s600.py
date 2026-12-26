@@ -99,7 +99,7 @@ def check_kinect_connected():
 
 # ----------------------------------------------------------------------------- Config
 APP_DIR   = os.path.dirname(os.path.abspath(__file__))
-VERSION   = "v2.13.2"
+VERSION   = "v2.13.3"
 LOG = logging.getLogger("bior-cam")
 
 
@@ -768,12 +768,47 @@ def v4l2_control_details(device=None):
     return details
 
 
+def kinect_audio_bin():
+    """Localiza el helper nativo kinect-audio (arreglo de 4 micrófonos NUI)."""
+    cands = []
+    which = shutil.which("kinect-audio")
+    if which:
+        cands.append(which)
+    exe_dir = os.path.dirname(os.path.abspath(sys.executable))
+    cands += [
+        os.path.join(exe_dir, "kinect-audio"),
+        os.path.join(APP_DIR, "kinect-audio"),
+        os.path.join(APP_DIR, "..", "packaging", "kinect-audio"),
+    ]
+    for c in cands:
+        try:
+            if c and os.path.isfile(c) and os.access(c, os.X_OK):
+                return os.path.abspath(c)
+        except OSError:
+            continue
+    return None
+
+
+def _append_kinect_mic(mics):
+    """Añade el micrófono Kinect (NUI Audio) si hay helper y Kinect conectado."""
+    if not FREENECT_AVAILABLE or not kinect_audio_bin():
+        return mics
+    try:
+        if not check_kinect_connected():
+            return mics
+    except Exception:
+        return mics
+    if not any(name == "kinect_audio" for name, _ in mics):
+        mics.append(("kinect_audio", "🛰️ Micrófono Kinect (array)"))
+    return mics
+
+
 def list_mics():
     """Lista las fuentes de entrada (micrófonos) reales del sistema (sin monitores).
     Devuelve [(source_name, etiqueta_amigable)]."""
     engine_mics = _engine_json(["mics", "--json"])
     if engine_mics:
-        return [(m["name"], m["label"]) for m in engine_mics]
+        return _append_kinect_mic([(m["name"], m["label"]) for m in engine_mics])
     mics = []
     try:
         out = subprocess.run(["pactl", "list", "short", "sources"],
@@ -794,7 +829,7 @@ def list_mics():
             mics.append((name, label))
     except Exception:
         pass
-    return mics
+    return _append_kinect_mic(mics)
 
 
 def mpv_ipc(command: list) -> None:
@@ -3101,7 +3136,12 @@ class Panel(QMainWindow):
         self.vu.setValue(0)
         mic = self.mic_combo.currentData()
         if not mic:
+            self.vu.setToolTip("Nivel de entrada del micrófono seleccionado")
             return
+        if mic == "kinect_audio":
+            self.vu.setToolTip("El micrófono Kinect (array) no tiene medidor VU en esta versión")
+            return
+        self.vu.setToolTip("Nivel de entrada del micrófono seleccionado")
         self._vu_proc = QProcess(self)
         self._vu_proc.readyReadStandardOutput.connect(self._vu_read)
         self._vu_proc.start("ffmpeg", [
@@ -3130,9 +3170,42 @@ class Panel(QMainWindow):
 
     @staticmethod
     def _start_audio_capture(source, path):
-        """Inicia PulseAudio y confirma que FFmpeg siga vivo antes de anunciar audio."""
+        """Inicia PulseAudio (o NUI Audio del Kinect) y confirma que siga vivo."""
         if not source:
             return None, ""
+        if source == "kinect_audio":
+            helper = kinect_audio_bin()
+            if not helper:
+                return None, ("helper kinect-audio no instalado "
+                              "(ejecuta packaging/build_libfreenect.sh)")
+            try:
+                proc = subprocess.Popen(
+                    [helper, "--out", path],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    env=clean_env())
+                # Esperar a que el helper abra NUI Audio y escriba muestras
+                # reales (la cabecera WAV son 44 B; >4 KB = audio fluyendo).
+                deadline = time.monotonic() + 5.0
+                while time.monotonic() < deadline:
+                    if proc.poll() is not None:
+                        return None, (
+                            f"Kinect audio no pudo iniciar (código {proc.returncode}); "
+                            "revisa firmware ~/.libfreenect/audios.bin "
+                            "(packaging/install_kinect_audio_firmware.sh) y la regla udev")
+                    try:
+                        if os.path.exists(path) and os.path.getsize(path) > 4096:
+                            return proc, ""
+                    except OSError:
+                        pass
+                    time.sleep(0.1)
+                try:
+                    proc.send_signal(signal.SIGINT)
+                    proc.wait(timeout=2)
+                except Exception:
+                    proc.kill()
+                return None, "Kinect audio no entregó muestras en 5 s (revisa micrófono Kinect/firmware)"
+            except (OSError, subprocess.SubprocessError) as exc:
+                return None, str(exc)
         try:
             # Comprobar si la fuente existe en PulseAudio/PipeWire
             try:
