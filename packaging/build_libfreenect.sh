@@ -8,6 +8,7 @@
 # Uso:  CONDA_PREFIX=~/miniforge3/envs/biro-cam-build-x86 bash packaging/build_libfreenect.sh
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_PREFIX="${CONDA_PREFIX:-$HOME/miniforge3/envs/biro-cam-build-x86}"
 SRC_DIR="${LIBFREENECT_SRC:-/tmp/bior-libfreenect-src}"
 [ -d "$ENV_PREFIX" ] || { echo "ERROR: no existe el entorno $ENV_PREFIX" >&2; exit 1; }
@@ -45,7 +46,7 @@ PATH="$ENV_PREFIX/bin:$PATH" make install
 # Se compila con gcc del sistema en entorno limpio (sin CFLAGS/LDFLAGS de
 # miniforge) y enlaza contra libfreenect/libusb del entorno con rpath relativo
 # $ORIGIN/../lib (válido en el AppImage y en el entorno conda).
-KINECT_AUDIO_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/kinect_audio.c"
+KINECT_AUDIO_SRC="$SCRIPT_DIR/kinect_audio.c"
 if [ -f "$KINECT_AUDIO_SRC" ]; then
     env -i HOME="$HOME" PATH="/usr/bin:/bin:/usr/local/bin" LANG=C.UTF-8 \
         gcc -O2 -Wall -Wextra \
