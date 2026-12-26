@@ -14,7 +14,7 @@ x86_64 como ASUS ROG con Bazzite.
   multi-cámara, núcleo Rust `bior-cam-engine`, CLI 100 % `bior-cam-ctl`, Kinect
   completo, bugs corregidos, matriz 34/34 y próximos pasos. La narración usa la
   voz `carlos-montejo` de OmniVoice Studio (botón Narración / tecla N).
-- **[README v2.13.0](../README.md)** y **[CHANGELOG](../CHANGELOG.md)** — novedades,
+- **[README v2.13.1](../README.md)** y **[CHANGELOG](../CHANGELOG.md)** — novedades,
   compatibilidad multi-cámara, Rust, CLI y correcciones.
 - **[Evaluación técnica, nivel e impacto de B.I.O.R. Cam v2.9](./docs/EVALUACION_E_IMPACTO_BIOR_CAM_v2.9.md)**
   — valoración histórica del nivel de ingeniería e impacto (v2.9).
@@ -25,11 +25,11 @@ x86_64 como ASUS ROG con Bazzite.
 
 ## 💻 Código (en esta misma carpeta)
 
-- `camara_s600.py` — **panel de control Qt/PySide6 v2.13.0**: multi-cámara UVC + Xbox 360
+- `camara_s600.py` — **panel de control Qt/PySide6 v2.13.1**: multi-cámara UVC + Xbox 360
   Kinect (libfreenect), mpv embebido, CLI 100 % vía socket JSON y servidor de control.
   Detecta y usa **`bior-cam-engine`** (Rust, repo `carlosmontejo99/bior-cam-engine`) con
   fallback Python en cada operación.
-- **AppImages v2.13.0:** `dist/Biro-Cam-x86_64.AppImage` (194 MB) y
+- **AppImages v2.13.1:** `dist/Biro-Cam-x86_64.AppImage` (194 MB) y
   `dist/Biro-Cam-aarch64.AppImage` (172 MB) — incluyen panel, engine Rust, libfreenect,
   PySide6, OpenCV, libzbar y RKNNLite/YOLOv5 (aarch64).
 - Lanzador en el menú: `~/.local/share/applications/biro-cam.desktop` → "B.I.O.R. Cam"
@@ -388,3 +388,24 @@ _Última actualización: 2026-08-13 — B.I.O.R. Cam v2.11.0_
   AppStream con release 2.13.0, workflow de release con notas automáticas,
   descripción/topics de GitHub actualizados; commit `29e7623`, tag `v2.13.0`
   → CI run 51882123565 construye y publica GitHub Release con x86_64/aarch64.
+- **Fix desfase/arranque EMEET 4K + UI (v2.13.1, 2026-12-25):** visor con
+  `--video-sync=desync` (sin `framedrop`/`latency-hacks`), verificación de
+  fotogramas reales (`video-params` + `time-pos`) tras cada `launch_mpv` con
+  reinicio automático de mpv (3 intentos), espera de fin del grupo mpv y
+  liberación de V4L2 antes de reabrir, guard `_video_ready` para foto/grabación
+  (GUI/CLI), conversión sin notificaciones de error repetidas, etiquetas
+  `_clean_camera_label()` y colores semánticos. Auditoría hardware real: 2 loops
+  × EMEET 4K H.264/H.265 + IR + genérica HD con foto/vídeo: **38/38 OK**, 10 MP4
+  válidos, 0 notificaciones de error, 0 restos, 0 procesos; arranque inicial
+  EMEET 4K ~4.1 s. Commit `2cddf4e`, tag `v2.13.1` → CI run 51902688348
+  **success**; Release v2.13.1 con assets `Biro-Cam-x86_64.AppImage`
+  (202,942,968 B) y `Biro-Cam-aarch64.AppImage` (179,681,800 B), notas en
+  español; `dist/` actualizado y launcher reinstalado; smoke AppImage x86_64
+  v2.13.1 OK (EMEET 4K ~5.6 s, H.265 4K, foto 4K, 0 restos).
+- **Presentación (docs, commit `74f6e3b`):** integradas ilustraciones 05 Kinect
+  y 06 grabación atómica + callout origen 15-jun-2026 (RGA) en slide 2, PDF
+  regenerado; creado guion plano para Gemini
+  `docs/B.I.O.R._Cam_v2.13.0_Presentacion_Texto_Gemini.md`; KB NotebookLM
+  actualizada en `para_notebooklm/01_NOTEBOOKLM_KNOWLEDGE_BASE.md`. Pendiente:
+  revisión editorial con Gemini y propuesta de bloques v2.9 (entregada a Carlos,
+  sin editar aún el deck).
