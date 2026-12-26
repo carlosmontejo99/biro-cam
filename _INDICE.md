@@ -10,10 +10,13 @@ x86_64 como ASUS ROG con Bazzite.
 ## 📄 Documentación (subcarpeta `docs/`)
 
 - **🎬 [Presentación B.I.O.R. Cam v2.13.0 · HTML con narración en tu voz](./docs/B.I.O.R._Cam_v2.13.0_Presentacion.html)**
-  y **[PDF 16:9](./docs/B.I.O.R._Cam_v2.13.0_Presentacion.pdf)** — 11 diapositivas:
+  y **[PDF 16:9](./docs/B.I.O.R._Cam_v2.13.0_Presentacion.pdf)** — **13 diapositivas**:
   multi-cámara, núcleo Rust `bior-cam-engine`, CLI 100 % `bior-cam-ctl`, Kinect
-  completo, bugs corregidos, matriz 34/34 y próximos pasos. La narración usa la
-  voz `carlos-montejo` de OmniVoice Studio (botón Narración / tecla N).
+  completo, **bypass RGA y arquitectura dual RK3588/x86_64**, **Modo Seguridad e IA
+  en el borde**, UX/bitrates, bugs corregidos, matriz 34/34 + actualización 108/108,
+  ENF experimental y hoja de ruta concreta. La narración usa la voz
+  `carlos-montejo` de OmniVoice Studio (botón Narración / tecla N) en 12 de 13
+  diapositivas (falta solo la voz de la nueva de Seguridad).
 - **[README v2.13.5](../README.md)** y **[CHANGELOG](../CHANGELOG.md)** — novedades,
   compatibilidad multi-cámara, Rust, CLI y correcciones.
 - **[Evaluación técnica, nivel e impacto de B.I.O.R. Cam v2.9](./docs/EVALUACION_E_IMPACTO_BIOR_CAM_v2.9.md)**
