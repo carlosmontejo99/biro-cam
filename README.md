@@ -12,6 +12,11 @@ Ubuntu), con AppImage autónoma para ambas arquitecturas.
 Incluye un **núcleo de procesos en Rust** (`bior-cam-engine`) y **control total
 por CLI** (`bior-cam-ctl`) sobre la aplicación abierta.
 
+📽️ **Presentación**: [`docs/B.I.O.R._Cam_v2.13.0_Presentacion.html`](docs/B.I.O.R._Cam_v2.13.0_Presentacion.html)
+(narración embebida con la voz de Carlos Montejo Dávila en OmniVoice) ·
+[PDF 16:9](docs/B.I.O.R._Cam_v2.13.0_Presentacion.pdf) ·
+[CHANGELOG](CHANGELOG.md).
+
 ---
 
 ## 🚀 Novedades v2.13.0
