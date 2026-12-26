@@ -372,3 +372,9 @@ _Última actualización: 2026-08-13 — B.I.O.R. Cam v2.11.0_
      con integrada, `true` con Kinect; `kinect tilt 0→up 7→7→up→12→up 100→27→
      down 100→−27→tilt 0`; 0 errores. `dist/` actualizado (x86_64 194 MB /
      aarch64 172 MB del CI 51877714422), ambos verificados por dentro.
+- **Release v2.13.0 (2026-12-25):** bump `VERSION=v2.13.0`, README
+  reescrito (Rust `bior-cam-engine`, CLI `bior-cam-ctl`, Kinect completo,
+  tabla de cámaras compatibles, correcciones, ajustes), `CHANGELOG.md` nuevo,
+  AppStream con release 2.13.0, workflow de release con notas automáticas,
+  descripción/topics de GitHub actualizados; commit `29e7623`, tag `v2.13.0`
+  → CI run 51882123565 construye y publica GitHub Release con x86_64/aarch64.
