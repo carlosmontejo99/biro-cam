@@ -96,5 +96,5 @@
 **Hecho:** Multi-cámara real, núcleo Rust, CLI 100 %, Kinect completo, grabación atómica y bugs corregidos. Release v2.13.0 publicado con AppImage x86_64 y aarch64.
 **Siguiente:** Desplegar y probar la AppImage aarch64 en la Orange Pi; conectar cámaras nuevas y revisar matriz; seguir puliendo lo que aparezca.
 **Recursos:** github.com/carlosmontejo99/biro-cam · github.com/carlosmontejo99/bior-cam-engine · CHANGELOG.md · _INDICE.md · DOI.
-**Firma:** B.I.O.R. Cam v2.13.0 · 25 de diciembre de 2026 · MC Carlos Montejo Dávila · «las ideas ya no se archivan: se ejecutan».
+**Firma:** B.I.O.R. Cam v2.13.0 · 25 de diciembre de 2026 · MC Carlos Montejo Dávila · UACJ/DCQB.
 **Narración:** En resumen: B.I.O.R. Cam dos punto trece está lista, publicada en GitHub con su release, su documentación y su núcleo Rust. Siguientes pasos: llevar la AppImage a la Orange Pi, seguir probando cámaras y pulir lo que salga. Gracias por acompañarme en esta presentación.
