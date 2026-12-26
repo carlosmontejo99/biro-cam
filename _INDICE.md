@@ -25,6 +25,11 @@ x86_64 como ASUS ROG con Bazzite.
 
 ## 💻 Código (en esta misma carpeta)
 
+- `tools/enf/` — **prototipo ENF (Electric Network Frequency)** en Python+NumPy
+  (sin SciPy): `enf_analyze.py`, `enf_compare.py`, `enf_report.py` (HTML+SVG con
+  traza y heatmap), `test_enf.py` (8/8) y `README.md`. Opt-in post-grabación,
+  60 Hz México, armónicos 60/120/180/240, estados honestos `ok` /
+  `insufficient_signal` / `no_audio`; sin tocar AppImage ni validación atómica.
 - `camara_s600.py` — **panel de control Qt/PySide6 v2.13.2**: multi-cámara UVC + Xbox 360
   Kinect (libfreenect), mpv embebido, CLI 100 % vía socket JSON y servidor de control.
   Detecta y usa **`bior-cam-engine`** (Rust, repo `carlosmontejo99/bior-cam-engine`) con
