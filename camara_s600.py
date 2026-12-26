@@ -3444,11 +3444,12 @@ class Panel(QMainWindow):
             f"--wid={wid}",                       # render DENTRO de la app
             f"--input-ipc-server={IPC_SOCK}",
             "--no-config",                        # aislado de ~/.config/mpv (sin lua/HUD)
-            # Baja latencia manual: el perfil 'low-latency' desactiva la caché y deja la
-            # grabación (stream-record) vacía. Con caché mínima hay baja latencia Y graba.
+            # Baja latencia por caché mínima. NO usar --framedrop=vo /
+            # --video-sync=display-desync / --video-latency-hacks: con el vo GPU
+            # embebido (mpv 0.42) hacían que stream-record escribiera solo la
+            # cabecera (MKV 591 B → «Grabación vacía») de forma intermitente.
             "--cache=yes", "--demuxer-readahead-secs=0.05", "--cache-secs=0.1",
-            "--cache-pause=no", "--framedrop=vo", "--video-sync=display-desync",
-            "--video-latency-hacks=yes",
+            "--cache-pause=no",
             "--hwdec=no",                         # software MJPEG -> nunca toca el RGA
             "--vo=gpu", "--gpu-context=" + mpv_gpu_context(),  # X11 para --wid (x11egl/x11)
             "--demuxer-lavf-o=" + f"video_size={w}x{h},input_format={CAM_INPUT_FORMAT},framerate={fps}",
@@ -3738,7 +3739,7 @@ class Panel(QMainWindow):
             if has_audio:
                 cmd += ["-map", "1:a:0"]
             cmd += ["-c:v", codec, "-b:v", f"{br}M", "-r", str(fps), "-pix_fmt", "yuv420p", "-color_range", "tv"]
-            if codec.startswith("hevc"):
+            if codec.startswith("hevc") or "265" in codec:
                 cmd += ["-tag:v", "hvc1"]
             else:
                 cmd += ["-tag:v", "avc1"]
