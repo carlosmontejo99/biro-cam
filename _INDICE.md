@@ -364,4 +364,11 @@ _Última actualización: 2026-08-13 — B.I.O.R. Cam v2.11.0_
      (587 B); con `--vo=x11` (software, trivial a 640×360@15) graba 6.4 MB
      fiables. Fix (`19fdd84`): `--vo=x11` solo cuando `CAM_INPUT_FORMAT ==
      "gray"`; resto de cámaras siguen con `vo=gpu` (x11vk/x11egl).
-     Matriz final AppImage: pendiente run 51877714422.
+     **Matriz final AppImage (run 51877714422, commit `19fdd84`): 34/34 OK** —
+     integrada 1080p/480p, genérica 720p15/480p25, IR 360p15, EMEET
+     4K30/1080p60/720p60/480p30 y Kinect: foto + vídeo H.265 (`hevc`)
+     `yuv420p/tv` validados con timestamp ON, 0 restos y 0 WARNING/ERROR.
+     Botones Kinect en la AppImage: `panel_visible/botones_visibles=false`
+     con integrada, `true` con Kinect; `kinect tilt 0→up 7→7→up→12→up 100→27→
+     down 100→−27→tilt 0`; 0 errores. `dist/` actualizado (x86_64 194 MB /
+     aarch64 172 MB del CI 51877714422), ambos verificados por dentro.
