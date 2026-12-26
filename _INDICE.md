@@ -345,3 +345,17 @@ _Última actualización: 2026-08-13 — B.I.O.R. Cam v2.11.0_
   en `_on_device_changed`. Verificado en fuente: timestamp ON + integrada
   480p foto 640×480; EMEET 1080p60 foto 1920×1080; 720p60 foto 1280×720 y
   vídeo 720p `yuv420p/tv` válido; 0 errores en log. CI run 51873392484.
+- **Dos bugs más de la matriz EMEET (2026-12-25, commits `28cd80b` panel y
+  `abdd38e` engine):**
+  1. **H.265 roto al convertir:** con códec H.265 (`libx265`) el engine ponía
+     `-tag:v avc1` → ffmpeg «Tag avc1 incompatible with output codec id
+     (hev1)» → fallaba el MP4 y el panel caía al reintento H.264 **sin
+     filtros** (perdía timestamp/efecto/zoom y el H.265). Fix: `hvc1` si
+     `encoder.starts_with("hevc") || encoder.contains("265")` (engine) y
+     fallback Python; test añadido. Verificado: `hevc, hvc1` válido.
+  2. **MKV vacío intermitente (591 B, «Grabación vacía»)** con la genérica
+     720p y otras: `--framedrop=vo --video-sync=display-desync
+     --video-latency-hacks=yes` en mpv 0.42 con `vo=gpu`+`--wid` hacían que
+     `stream-record` escribiera solo cabecera (1ª grabación bien, siguientes
+     vacías; con `--vo=null` 8/8). Fix: quitar esos tres flags (se mantiene
+     caché mínima de baja latencia). Bucle de 8 grabaciones: 8/8 (antes 1/8).
